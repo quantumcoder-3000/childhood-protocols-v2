@@ -649,7 +649,7 @@ html, body {
 #bearing{position:absolute;top:5vh;left:50%;transform:translateX(-50%);font:700 13px monospace;color:white;text-shadow:0 1px 6px black;background:#09101691;border-radius:3px;padding:7px 13px}
 #bearing:empty{display:none}
 #bearing b{display:inline-block;color:#ffad6b;font-size:18px;margin-right:10px}
-#toast-feed{top:5vh;right:3vw;max-width:29vw}
+#toast-feed{top:12vh;right:3vw;max-width:29vw}
 #world-atlas-canvas{max-width:100%;height:auto}
 @media(max-width:760px){
  #start-overlay nav{gap:0}#start-overlay #btn-start-game{min-width:140px;padding:14px 20px}
@@ -685,3 +685,14 @@ html, body {
 #devstats{top:1vh;right:1vw;font:12px monospace;max-width:90vw}
 .driving #hud{display:none}
 @media(max-width:690px){#start-overlay #drive,#start-overlay #settings{padding:12px;font-size:14px}}
+
+#climate{display:flex;align-items:center;gap:14px;margin:16px 0 4px;font:500 13px 'Segoe UI',sans-serif;color:#e0e5e4}
+#start-overlay #climateOpen,#quick button{font:600 13px 'Segoe UI',sans-serif;cursor:pointer;background:#0c1f29c9;backdrop-filter:blur(9px);padding:8px 14px;border:1px solid #fff4;color:#ffdfba;border-radius:20px}
+#quick{position:fixed;right:3vw;top:4vh;z-index:15}
+#quick button:hover,#quick button.active{background:#b35424;color:white}
+#options{max-height:90vh;overflow-y:auto;box-sizing:border-box}
+#adapter{max-width:430px;font:12px/1.4 monospace;overflow-wrap:anywhere;color:#f8c591}#options input{accent-color:#ffa76c}
+#options input[type=checkbox]{width:18px;height:18px}
+#devstats{top:12vh;right:auto;left:30vw}
+#options label{gap:15px}
+@media(max-width:780px){#quick{top:2vh}#quick button{font-size:11px;padding:6px 8px}#climate span{display:none}}

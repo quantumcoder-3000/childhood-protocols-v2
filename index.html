@@ -26,18 +26,24 @@
         <button id="drive"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M12 4v7M8 15h2m4 0h2M9 18l-4 4m10-4 4 4M8 21h8"/></svg>Drive train</button>
         <button id="settings"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 7h5m5 0h10M2 17h10m5 0h5"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>Options</button>
       </nav>
+      <div id="climate"><button id="climateOpen" title="Change weather">☀  Clear</button><span>100 × 100 km &nbsp; / &nbsp; M opens the atlas</span></div>
       <div id="loading" role="status"></div>
     </main>
-    <footer><span id="chapter">CHAPTER 01 &nbsp; / &nbsp; MOUNTAIN LAKE &amp; BICYCLE</span><span>V 2.1</span></footer>
+    <footer><span id="chapter">CHAPTER 01 &nbsp; / &nbsp; MOUNTAIN LAKE &amp; BICYCLE</span><span>V 2.2</span></footer>
   </section>
   <dialog id="options">
     <form method="dialog"><button aria-label="Close">x</button></form>
     <h2>Options</h2>
     <label>Graphics <select id="quality"><option selected value="lite">Performance</option><option value="balanced">Balanced</option><option value="high">Cinematic</option></select></label>
-    <label>Weather <select id="weather"><option value="clear">Clear</option><option value="rain">Mountain rain</option></select></label>
+    <label>Weather <select id="weather"><option value="clear">Clear</option><option value="rain">Mountain rain</option><option value="mist">Valley fog</option><option value="storm">Thunderstorm</option><option value="snow">Snowfall</option><option value="cycle">Changing weather</option></select></label>
+    <label>Weather intensity <input id="intensity" type="range" min="0" max="100" value="85"></label>
+    <label>Sound effects <input id="sfx" type="range" min="0" max="100" value="62"></label>
+    <label>Screen-space ray reflections <input type="checkbox" id="rays" checked></label>
+    <label>Camera motion blur <input type="checkbox" id="blur" checked></label>
+    <p id="adapter">GPU name appears here after entering the game.</p>
     <h3>Controls</h3>
     <div class="bindings">
-      <b>W A S D</b> Walk, ride or steer <b>Drag</b> Look around
+      <b>W A S D</b> Walk, ride or steer <b>Drag / P</b> Look around / 360° orbit <b>Y / Arrows</b> Sky view / pan and tilt <b>C / Space</b> Dive / Surface <b>G</b> Change weather
       <b>E</b> Interact, board or dismount <b>Shift / Space</b> Sprint / Jump
       <b>M / B</b> Map / Notebook <b>V / H</b> View / Hide HUD
       <b>F / L</b> Carry / Headlight <b>T / N</b> Stargaze / Time of day
@@ -45,6 +51,7 @@
     </div>
     <button id="resume">Back</button><button id="restart" hidden>Restart story</button>
   </dialog>
+  <aside id="quick" hidden><button id="sky-look" title="Look straight up or restore view (Y)">Y · Sky</button><button id="weather-toggle" title="Cycle weather (G)">Clear</button><button id="orbit" title="Toggle orbit (P)">360°</button></aside>
   <output id="train-panel" hidden></output><output id="devstats" hidden></output>
   <!-- Minimalist Diegetic HUD -->
   <div id="hud" class="hidden"><div id="bearing"></div>

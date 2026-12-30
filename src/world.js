@@ -1,3 +1,7 @@
+import {gradeRoad,trailTexture} from './trails.js';
+import { sites } from './sites.js';
+import { rural } from './rural.js';
+import { wildlife } from './life.js';
 import { mountain, heightField } from './land.js';
 import { groundMaterial, reservoir, meadow } from './rendering.js';
 import { plantForest } from './forest.js';
@@ -8,7 +12,9 @@ import * as CANNON from 'cannon-es';
 import { getTextures, makeSignTexture } from './textures.js';
 import { createHumanCharacter } from './characters.js';
 
+import {districts,settlements,districtLevel,platform,pad,reserved} from './regions.js';
 export const LANDMARKS = [
+  ...districts,
   { id: 'village', name: 'Village of Childhood (Center)', x: 0, z: 0, desc: 'Your 1980s rural hometown, shops & neighbors' },
   { id: 'lake', name: 'Ch.1-2: Glacial Lake & Playable Boat Pier', x: -46, z: 52, desc: 'Board Wooden Motorboat & sail to Floating Signal Buoy' },
   { id: 'overlook', name: 'Ch.3: Hilltop Overlook', x: 72, z: -58, desc: 'Elevated stone terrace for 1984 stargazing' },
@@ -35,9 +41,20 @@ export const CONSTELLATIONS = [
   { id: 'Polaris_Zenith', label: 'Polaris Zenith (Blueprint: Nozzle Bell)', blueprint: 'BP_NozzleBell', dir: new THREE.Vector3(0.08, 0.88, -0.46).normalize() },
 ];
 
+export function boatChannel(x,z){
+  return Math.hypot((x+52)/1.35,z-68)<28.5||
+    z>=88&&z<=156&&Math.abs(x+52)<8.5||
+    Math.abs(z-165-55*Math.sin(x*.004))<18&&Math.abs(x)<2400;
+}
 export const field=heightField(terrain);
 export function getTerrainHeight(x,z){
   const y=field.sample(x,z);
+  if(x>=474&&x<=766&&z>=474&&z<=714&&Math.abs(x-500-Math.round((x-500)/60)*60)<26&&Math.abs(z-501-Math.round((z-501)/62)*62)<27)return 5.06;
+  if(Math.abs(x-260)<44.5&&Math.abs(z+179.5)<14)return 9.035;
+  if(x>=-35&&x<=45&&Math.abs(z-pad.z)<=45)return pad.y+.085;
+  const deck=platform(x,z);if(deck)return Math.max(y,deck);
+  if(Math.abs(x)<5&&z>=118&&z<136)return (z-118)*2.425/18;
+  if(Math.abs(x)<5&&z>194&&z<=212)return (212-z)*2.425/18;
   if(Math.abs(x+46)<=1.7 && z>=31 && z<=58)return Math.max(y,.32);
   if(Math.abs(x-135)<1.6&&z>=168.5&&z<=184.5)return Math.max(y,-.01);
   if(Math.abs(x)<5 && z>=136 && z<=194)return 2.425;
@@ -51,9 +68,6 @@ export function getTerrainHeight(x,z){
   return y;
 }
 function terrain(x,z) {
-  if(Math.abs(x)<6 && z>=118 && z<136)return (z-118)*2.425/18;
-  if(Math.abs(x)<6 && z>194 && z<=212)return (212-z)*2.425/18;
-  if(Math.abs(x)<6 && z>=136 && z<=194)return 2.425;
   let h = Math.sin(x * 0.014) * Math.cos(z * 0.014) * 0.85 + Math.sin(x * 0.0028) * Math.cos(z * 0.0028) * 6.5;
 
   // Flatten Village of Childhood core around (0, 0)
@@ -138,23 +152,53 @@ function terrain(x,z) {
   if(Math.abs(x)<55&&Math.abs(z)<46&&z<30&&Math.abs(x-45)>8)h*=THREE.MathUtils.smoothstep(Math.abs(x),15,52);
   if(Math.abs(x+46)<4&&z>24&&z<33) h=THREE.MathUtils.lerp(h,.29,THREE.MathUtils.smoothstep(z,24,31));
   if(Math.hypot(x-18,z+34)<7)h=.01;
-  return h+mountain(x,z);
+  if(Math.abs(x)<6&&z>=115&&z<136)h=Math.min(h,0);
+  if(Math.abs(x)<6&&z>194&&z<=215)h=Math.min(h,0);
+  if(Math.abs(x)<900&&riverDist<22)h=Math.min(h,-3.85+3.5*(riverDist/22)**2);
+  if(lakeDist<31)h=Math.min(h,-5.9+5.85*(lakeDist/31)**2);
+  return districtLevel(x,z,gradeRoad(x,z,h+mountain(x,z)));
 }
 
 export function resolveSolidCollisions(pos, entR, world) {
-  if(world.treeSolids)for(const tree of world.treeSolids){
+  for(let pass=0;pass<3;pass++){
+    const x=pos.x,z=pos.z;
+    solveContacts(pos,entR,world);
+    if(Math.abs(x-pos.x)+Math.abs(z-pos.z)<.0001)break;
+  }
+}
+// Index solids once per 32 m block. The halo covers the widest actor plus the camera.
+export function contactsGrid(){
+  const buckets=new Map(),key=(i,j)=>i*4096+j;
+  function change(c,insert){
+    const reach=2+(c.r??Math.hypot(c.hw,c.hd));
+    for(let i=Math.floor((c.x-reach)/32);i<=Math.floor((c.x+reach)/32);i++)
+    for(let j=Math.floor((c.z-reach)/32);j<=Math.floor((c.z+reach)/32);j++){
+      const id=key(i,j);
+      if(!buckets.has(id))buckets.set(id,new Set());
+      const b=buckets.get(id);
+      if(insert)b.add(c);
+      else {b.delete(c);if(!b.size)buckets.delete(id);}
+    }
+  }
+  return {near:p=>buckets.get(key(Math.floor(p.x/32),Math.floor(p.z/32)))||[],
+    add:c=>change(c,true),delete:c=>change(c,false)};
+}
+function solveContacts(pos,entR,world){
+  if(world.treeSolids)for(const tree of world.treeIndex?world.treeIndex.near(pos):world.treeSolids){
     const dx=pos.x-tree.x,dz=pos.z-tree.z;
     if(Math.abs(dx)>2||Math.abs(dz)>2)continue;
     const len=Math.hypot(dx,dz),r=entR+tree.r;
     if(len<r){pos.x+=len?dx*(r-len)/len:r;pos.z+=len?dz*(r-len)/len:0;}
   }
-  for (let i = 0; i < world.solidColliders.length; i++) {
-    const c = world.solidColliders[i];
+  for(const c of world.wallIndex?world.wallIndex.near(pos):world.solidColliders){
+    if(c.label==='Bridge Guardrail'&&pos.y<1.6)continue;
+    if(Math.abs(c.x-pos.x)+Math.abs(c.z-pos.z)>2*((c.hw||c.r)+(c.hd||0)+entR))continue;
     if (c.type === 'circle') {
       const dx = pos.x - c.x;
       const dz = pos.z - c.z;
       const minD = entR + c.r;
       const d2 = dx * dx + dz * dz;
+      if(d2<=1e-6){pos.x=c.x+minD;continue;}
       if (d2 < minD * minD && d2 > 1e-6) {
         const d = Math.sqrt(d2);
         const push = minD - d;
@@ -164,8 +208,8 @@ export function resolveSolidCollisions(pos, entR, world) {
     } else if (c.type === 'obb') {
       const relX = pos.x - c.x;
       const relZ = pos.z - c.z;
-      const lx = relX * c.cos + relZ * c.sin;
-      const lz = -relX * c.sin + relZ * c.cos;
+      const lx = relX * c.cos - relZ * c.sin;
+      const lz = relX * c.sin + relZ * c.cos;
       const clampX = Math.max(-c.hw, Math.min(c.hw, lx));
       const clampZ = Math.max(-c.hd, Math.min(c.hd, lz));
       const dx = lx - clampX;
@@ -185,8 +229,8 @@ export function resolveSolidCollisions(pos, entR, world) {
           if (ox < oz) pushX = lx >= 0 ? ox : -ox;
           else pushZ = lz >= 0 ? oz : -oz;
         }
-        pos.x += pushX * c.cos - pushZ * c.sin;
-        pos.z += pushX * c.sin + pushZ * c.cos;
+        pos.x += pushX * c.cos + pushZ * c.sin;
+        pos.z += -pushX * c.sin + pushZ * c.cos;
       }
     }
   }
@@ -220,13 +264,7 @@ export function createWorld(scene, physWorld) {
     cottageCrtLookAt: new THREE.Vector3(6.2, getTerrainHeight(6, -23) + 1.48, -24.9),
   };
 
-  world.isNavigableWater = (x, z) => {
-    const inLake = Math.hypot((x + 52) / 1.35, z - 68) < 28.5;
-    const inOutlet = z >= 88 && z <= 156 && Math.abs(x + 52) < 8.5;
-    const riverCenterZ = 165 + Math.sin(x * 0.004) * 55;
-    const inRiver = Math.abs(z - riverCenterZ) < 18.0 && Math.abs(x) < 2400;
-    return inLake || inOutlet || inRiver;
-  };
+  world.isNavigableWater = boatChannel;
 
   scene.fog = new THREE.FogExp2(0x9bc2e6, 0.000045);
 
@@ -326,6 +364,7 @@ export function createWorld(scene, physWorld) {
     `,
   });
   world.dome=new THREE.Mesh(new THREE.SphereGeometry(14800,48,28),skyDomeMat);
+  world.dome.renderOrder=950;
   scene.add(world.dome);
   world.skyUniforms = skyUniforms;
 
@@ -360,7 +399,9 @@ export function createWorld(scene, physWorld) {
   world.hemiLight = hemiLight;
   world.sunMoonLight = sunMoonLight;
 
-  world.relief=field.render(scene,groundMaterial(tex,skyUniforms));
+  world.trails=trailTexture();
+  world.ground=groundMaterial(tex,skyUniforms,false,world.trails);
+  world.relief=field.render(scene,world.ground);
   const villageRoadMat=groundMaterial(tex,skyUniforms,true);
   const mainVillageRoad = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 102), villageRoadMat);
   mainVillageRoad.rotation.x = -Math.PI / 2;
@@ -377,7 +418,7 @@ export function createWorld(scene, physWorld) {
   scene.add(crossVillageRoad);
 
   // --- Vast Winding River, Glacial Lake & Canal Water ---
-  reservoir(scene,skyUniforms);
+  world.water=reservoir(scene,skyUniforms,field.sample);
   // Lake Wooden Pier
   const woodMat = new THREE.MeshStandardMaterial({ map: tex.wood, normalMap: tex.woodNormal, normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.84 });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0x3b444d, metalness: 0.8, roughness: 0.38 });
@@ -468,6 +509,11 @@ export function createWorld(scene, physWorld) {
   bridgeDeck.position.set(0, 2.2, 165);
   bridgeDeck.receiveShadow = true;
   scene.add(bridgeDeck);
+  for(const side of [-1,1]){
+    const ramp=new THREE.Mesh(new THREE.BoxGeometry(10,.18,Math.hypot(18,2.425)),woodMat);
+    ramp.rotation.x=side*Math.atan2(2.425,18);ramp.position.set(0,1.122,165+side*38);
+    ramp.receiveShadow=true;scene.add(ramp);
+  }
   for (const bx of [-4.7, 4.7]) {
     const rail = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.4, 58), steelMat);
     rail.position.set(bx, 3.1, 165);
@@ -1068,7 +1114,7 @@ export function createWorld(scene, physWorld) {
     const rz2 = Math.sin(ang) * rad;
     if (Math.abs(rx2+46)<6 && rz2>22 && rz2<62) continue;
     if (Math.abs(rx2) < 16 && Math.abs(rz2) < 55) continue;
-    if (world.isNavigableWater(rx2,rz2)) continue;
+    if (reserved(rx2,rz2)||world.isNavigableWater(rx2,rz2)||settlements.some(([x,z])=>Math.hypot(rx2-x,rz2-z)<77)) continue;
     const ry2 = getTerrainHeight(rx2, rz2);
     if (ry2 < 0.05) continue;
     const bSize = 0.8 + (r % 4) * 0.55;
@@ -1120,13 +1166,22 @@ export function createWorld(scene, physWorld) {
     { name: 'Kiran', x: 18, z: 26, ax: 30, az: 22, shirt: 0x8c5b37, pants: 0x2e2b27, hat: 0x4d3f2e },
     { name: 'Pilgrim', x: 635, z: -475, ax: 645, az: -485, shirt: 0xe3dcc8, pants: 0x5c4a36, hat: null },
   ];
+  world.groveAnchors=districts;
+  world.interactables.push(
+    {id:'millSign',type:'survey',prompt:'[E] Read redevelopment notice',radius:4,position:new THREE.Vector3(269,9,-164),
+      note:'Valley Steel Works • Closed. This yard is reserved for the future rocket factory.'},
+    {id:'capeSign',type:'survey',prompt:'[E] Read North Cape directory',radius:4,position:new THREE.Vector3(6,4,-48462),
+      note:'Pad 01 ahead • Tank farm to the left • Shore access around the east side of the tower.'});
+  world.sites=sites(scene,tex,addBoxCollider,addCircleCollider);
+  world.rural=rural(scene,world,tex,getTerrainHeight,addBoxCollider,addDetailedBuilding,citizenSpecs);
+  world.wildlife=wildlife(scene,world,getTerrainHeight,field.sample);
   for (let i = 0; i < citizenSpecs.length; i++) {
     const sp = citizenSpecs[i];
-    const rig = createHumanCharacter({ seed:10+i,woman:[1,3,5].includes(i),age:i/14,shirtColor: sp.shirt, pantsColor: sp.pants, hatColor: sp.hat });
+    const rig = createHumanCharacter({ seed:10+i,woman:[1,3,5].includes(i)||i>8&&i%2===1,age:(i%13)/14,shirtColor: sp.shirt, pantsColor: sp.pants, hatColor: sp.hat });
     rig.root.position.set(sp.x, getTerrainHeight(sp.x, sp.z), sp.z);
     scene.add(rig.root);
     const npcObj = {
-      id: `citizen_${i}`, isQuestNPC: false, role: 'citizen', name: sp.name, rig,
+      id: `citizen_${i}`, isQuestNPC: false, role: 'citizen', line:sp.line, name: sp.name, rig,
       pos: rig.root.position, pA: new THREE.Vector3(sp.x, 0, sp.z), pB: new THREE.Vector3(sp.ax, 0, sp.az),
       targetPt: new THREE.Vector3(sp.ax, 0, sp.az), state: 'Walking', stateTimer: 0, bumpCooldown: 0, chatPartner: null,
       speed: 1.22 + (i % 3) * 0.17, walkPhase: i * 1.3,
@@ -1172,6 +1227,8 @@ export function createWorld(scene, physWorld) {
   addScavenge('rocket_book', 'RocketEngineBook', '"Rocket Engine" Manual', 45, 36, 0xffc845, { isBook: true });
 
   const protectedZones=LANDMARKS.concat(world.interactables.map(it=>({x:it.position.x,z:it.position.z,r:3.2})));
+  world.wallIndex=contactsGrid();world.treeIndex=contactsGrid();
+  for(const c of world.solidColliders)world.wallIndex.add(c);
   world.forest=plantForest(scene,world,getTerrainHeight,protectedZones);
   world.grass=meadow(scene,world,getTerrainHeight,protectedZones);
   return world;

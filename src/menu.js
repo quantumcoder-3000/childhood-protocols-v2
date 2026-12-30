@@ -1,10 +1,17 @@
+import { unlock } from './soundscape.js';
 import { readSave, clearSave } from './save.js';
 import { CHAPTER_INFO } from './state.js';
 
 const $ = id => document.getElementById(id);
 const button = $('btn-start-game');
 const dialog = $('options');
-const saved = readSave();
+const stop=new URLSearchParams(location.search).get('visit');
+const visit=['coast','mill','shore','apron'].includes(stop)?stop:null;
+const saved=visit?null:readSave();
+if(visit){
+  $('playlabel').textContent=visit==='mill'?'Visit factory':visit==='shore'?'Visit beach':'Visit base';
+  $('chapter').textContent='FREE EXPLORE    /    STORY SAVE PAUSED';
+}
 let playing = false;
 if (saved) {
   $('playlabel').textContent = 'Continue';
@@ -25,13 +32,21 @@ $('restart').onclick = () => {
     location.reload();
   }
 };
-for (const id of ['quality','weather']) {
+for (const id of ['quality','weather','intensity','sfx','rays','blur']) {
   const picker = $(id);
-  try { picker.value = localStorage.getItem('cp2.'+id) || picker.value; } catch {}
+  const check=picker.type==='checkbox';
+  try {
+    const value=localStorage.getItem('cp2.'+id);
+    if(value!==null){if(check)picker.checked=value==='true';else picker.value=value;}
+  }catch{}
   picker.onchange = () => {
-    try { localStorage.setItem('cp2.'+id,picker.value); } catch {}
+    try { localStorage.setItem('cp2.'+id,check?String(picker.checked):picker.value); } catch {}
   };
 }
+const climate=$('weather');
+function describe(){ $('climateOpen').textContent='Weather   ·   '+climate.selectedOptions[0].textContent; }
+describe();climate.addEventListener('change',describe);
+$('climateOpen').onclick=()=>{dialog.showModal();climate.focus();};
 window.addEventListener('keydown', e => {
   if (e.key === 'Enter' && !playing && !dialog.open && e.target === document.body) button.click();
 });
@@ -39,6 +54,7 @@ $('drive').onclick = () => launch(true);
 button.onclick = () => launch(false);
 async function launch(drive) {
   if (button.disabled) return;
+  try {unlock();}catch{}
   button.disabled = $('drive').disabled = true;
   $('playlabel').textContent = 'Loading…';
   $('loading').textContent = 'Preparing the valley…';
@@ -47,10 +63,10 @@ async function launch(drive) {
     const {loadPeople}=await import('./characters.js');
     await loadPeople();
     const { start } = await import('./main.js');
-    await start(saved,drive);
+    await start(saved,drive,visit);
     playing = true;
     $('resume').textContent = 'Resume';
-    $('restart').hidden = false;
+    $('restart').hidden = !!visit;
   } catch (err) {
     console.error(err);
     $('loading').textContent = 'Could not start the game. '+err.message+' • Reload to try again.';

@@ -177,6 +177,7 @@ export function grow(model,detail) {
   return geo;
 }
 
+import {reserved} from './regions.js';
 import {noise} from './land.js';
 import {railDistance} from './rail.js';
 export const caps={
@@ -198,7 +199,7 @@ export function mask(x,z,world,height,landmarks,small=false){
   const abs=Math.abs, d=Math.hypot(x,z), lake=Math.hypot((x+52)/1.4,z-68)-34;
   const river=abs(z-165-55*Math.sin(x*.004))-27;
   const shore=Math.min(lake,river);
-  if(shore<1.9||world.isNavigableWater(x,z)||railDistance(x,z)<(small?5.2:8.6)||
+  if(reserved(x,z,small)||shore<1.9||world.isNavigableWater(x,z)||railDistance(x,z)<(small?5.2:8.6)||
     abs(x)<(small?5.7:8.5)&&z>-65&&z<222||abs(z-8)<(small?5:8)&&abs(x)<61||
     abs(x-45)<10&&z>4&&z<167||abs(x+52)<14&&z>85&&z<165||
     abs(x+46)<6&&z>20&&z<60||abs(x-6)<13&&abs(z+18)<16||
@@ -289,6 +290,39 @@ export function plantForest(scene,world,height,landmarks,collider) {
        transformed.z += windLod*.016 * gust * sin(position.y*3.1);`);
   };
   const cells=new Map(),cache=new Map(),library=[catalogue(trees),catalogue(bushes,true)];
+  const groves=new Map(),central=new Map();
+  // Build the four most expensive sectors once in a worker during asset loading.
+  // Only transfer numbers. All cells reference the same local geometry catalogue.
+  world.precompute=worker=>new Promise(resolve=>{
+    const finish=()=>{clearTimeout(timeout);worker.terminate();resolve();};
+    const timeout=setTimeout(finish,12000);
+    worker.onerror=finish;
+    worker.onmessage=({data})=>{
+      const {a,b,packed,done}=data;
+      if(done){finish();return;}
+      const cells=new Map();
+      for(let i=0;i<packed.length;i+=9){
+        const key=packed[i],x=packed[i+1],y=packed[i+2],z=packed[i+3];
+        const model=library[0][packed[i+4]],c=packed[i+5],s=packed[i+6],scale=packed[i+7];
+        const flags=packed[i+8],matrix=new THREE.Matrix4().set(c,0,s,x,0,scale,0,y,-s,0,c,z,0,0,0,1);
+        if(!cells.has(key))cells.set(key,[]);
+        cells.get(key).push({x,z,model,matrix,dry:!!(flags&1),roots:!!(flags&2),fallen:!!(flags&4)});
+      }
+      central.set(a*64+b,cells);
+    };
+    worker.postMessage({landmarks,buildingFootprints:world.buildingFootprints,groveAnchors:world.groveAnchors,brush});
+  });
+  function treesFor(i,j){
+    const a=Math.floor((i+.5)*64/2000),b=Math.floor((j+.5)*64/2000);
+    if(a< -25||a>24||b< -25||b>24)return [];
+    const key=a*64+b;
+    if(central.has(key))return central.get(key).get(i*2048+j)||[];
+    if(!groves.has(key)){
+      if(groves.size>=18)groves.delete(groves.keys().next().value);
+      groves.set(key,forestSector(library[0],world,height,landmarks,a,b));
+    }
+    return groves.get(key).get(i*2048+j)||[];
+  }
   let cacheBytes=0;
   const bytes=g=>g.index.array.byteLength+g.attributes.position.count*36;
   function source(model,detail){
@@ -343,11 +377,11 @@ export function plantForest(scene,world,height,landmarks,collider) {
   function release(cell){
     if(cell.mesh){scene.remove(cell.mesh);cell.mesh.geometry.dispose();}
     if(cell.logs){scene.remove(cell.logs);cell.logs.dispose();}
-    if(cell.solids)for(const c of cell.solids)world.treeSolids.delete(c);
+    if(cell.solids)for(const c of cell.solids){world.treeSolids.delete(c);world.treeIndex?.delete(c);}
   }
   const wood=new THREE.CylinderGeometry(.69,1,1,7),dead=new THREE.MeshStandardMaterial({color:0x56412c,roughness:1});
   function populate(cell){
-    const entries=scatterCell(library[+cell.shrub],world,height,landmarks,cell.i,cell.j);
+    const entries=cell.shrub?scatterCell(library[1],world,height,landmarks,cell.i,cell.j):treesFor(cell.i,cell.j);
     cell.spots=entries.filter(p=>!p.fallen);
     cell.solids=[];
     const debris=[];
@@ -355,7 +389,7 @@ export function plantForest(scene,world,height,landmarks,collider) {
       const y=p.matrix.elements[13];
       if(!p.fallen){
         const c={x:p.x,z:p.z,r:p.model.girth*p.matrix.elements[5],type:'circle'};
-        world.treeSolids.add(c);cell.solids.push(c);
+        world.treeSolids.add(c);world.treeIndex?.add(c);cell.solids.push(c);
       }
       if(p.fallen||p.roots)for(let k=0;k<(p.fallen?1:4);k++){
         const l=p.fallen?3.5:1.45,angle=k*1.57+p.x;
@@ -387,7 +421,7 @@ export function plantForest(scene,world,height,landmarks,collider) {
         for(let j=Math.floor((z-max)/64);j<=Math.floor((z+max)/64);j++){
           const dx=Math.max(0,Math.abs(x-(i+.5)*64)-32),dz=Math.max(0,Math.abs(z-(j+.5)*64)-32);
           const d=Math.hypot(dx,dz);
-          if(d>max||i< -94||i>93||j< -94||j>93)continue;
+          if(d>max||i< -782||i>781||j< -782||j>781)continue;
           const id=i+','+j+','+shrub;wanted.add(id);
           if(!cells.has(id))cells.set(id,{i,j,shrub,detail:-1});
           const cell=cells.get(id),desired=d<(shrub?11:19)*q?2:d<(shrub?39:78)*q?1:0;
@@ -405,4 +439,35 @@ export function plantForest(scene,world,height,landmarks,collider) {
       if(cell.spots.length)build(cell,desired);else cell.detail=desired;
     }
   };
+}
+
+// A sector owns a cell by its centre, independent of streaming order. Four
+// dense sectors surround the village. The outer sectors contain small groves.
+export function treeBudget(a,b){
+  if(Math.abs(a+.5)<1&&Math.abs(b+.5)<1)return 2500;
+  return 36+Number((a+25)*50+b+25<144);
+}
+export function forestSector(models,world,height,landmarks,a,b){
+  const core=treeBudget(a,b)===2500,rand=random(19823+811*a+7597*b);
+  const cells=[],out=new Map();
+  for(let i=Math.ceil(a*31.25-.5);i<(a+1)*31.25-.5;i++)
+  for(let j=Math.ceil(b*31.25-.5);j<(b+1)*31.25-.5;j++){
+    if(Math.abs(i+.5)>780.5||Math.abs(j+.5)>780.5)continue;
+    const x=(i+.5)*64,z=(j+.5)*64;
+    const town=world.groveAnchors?.some(t=>Math.hypot(t.x-x,t.z-z)<215);
+    const priority=core?Math.hypot(x,z)+rand()*450:town?rand()*.008:rand();
+    cells.push([priority,i,j]);
+  }
+  cells.sort((x,y)=>x[0]-y[0]);
+  let remaining=treeBudget(a,b);
+  for(const [,i,j] of cells){
+    const batch=[];
+    for(const p of scatterCell(models,world,height,landmarks,i,j)){
+      batch.push(p);
+      if(!p.fallen&&--remaining===0)break;
+    }
+    if(batch.length)out.set(i*2048+j,batch);
+    if(!remaining)break;
+  }
+  return out;
 }

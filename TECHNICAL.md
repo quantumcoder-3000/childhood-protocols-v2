@@ -5,7 +5,7 @@ Run `npm ci`, `npm test`, then `npm run dev`. Use a desktop browser and enable h
 ## 1. Build the terrain and keep feet on it
 
 1. [world.js](src/world.js) defines the base surface, roads, river, hub plateaus and hilltop. [land.js](src/land.js) adds six octaves of domain-warped ridged noise starting at a 940 m radius, fully blended at 2,020 m. Frequency starts at 1/1,040 m and multiplies by 2.17 per octave. Amplitude multiplies by 0.49. The mountain chain has genuine depth, slopes and parallax.
-2. Split ±6,000 m into 24 × 24 tiles of 500 m. Use 256 intervals per side in the central four tiles, 64 in the next ring and 32 elsewhere. Keep a 16-interval silhouette per tile. Load detailed surfaces within 1,260 m of the camera, retire at 1,500 m and re-evaluate after 180 m of travel. Interpolate fine borders onto coarse edges. Keep shared height arrays resident. The outer world is mostly procedural wilderness.
+2. Split ±50,000 m into 200 × 200 tiles of 500 m. Use 256 intervals per side in the central four tiles, 64 in the next ring and 32 elsewhere. Keep a 16-interval silhouette per tile. Evaluate the distance between tile indices on each tile crossing. Keep detailed surfaces out to 3.2 tiles and silhouettes out to 12.65 tiles. Update geometry with a 3 ms queue budget after building the immediate ring. Interpolate fine borders onto coarse edges. Keep the central 16 height arrays and cache 124 others. The outer world is mostly procedural wilderness.
 3. The former player height function could disagree with the drawn triangle or miss a raised deck. Build each visible mesh from the same height array used by collision. For local fractions u,v with u+v ≤ 1 use `h00*(1-u-v)+h10*u+h01*v`. Otherwise use `h11*(u+v-1)+h10*(1-v)+h01*(1-u)`. Use `getTerrainHeight` for the final floor, including the pier, 2.425 m bridge, 13/26 cm entrance steps, 28 cm floor and launch pad. The central 128 × 128 Cannon heightfield at 1.953125 m spacing handles loose props.
 4. Import the real swept movement routine below into a module in src. The player's origin is the sole. Resolve obstacles with a horizontal circle against oriented boxes, poles and tree trunks. Use a 0.36 m radius, 1.72 m debug capsule, 0.34 m maximum step, 46° slope, 0.40 m downward snap and 0.085 m maximum travel per substep. Split each move into `ceil(distance/0.085)` parts. Probe slopes at ±0.12 m. Above tan(46°), reject uphill travel if the next 0.32 m rises more than 0.088 m beyond the contact. A short riser with a level landing passes.
 5. On a larger drop, clear grounded and integrate vertical velocity. Jump at 7.4 m/s and use 19.6 m/s² downwards. Clamp frame dt to 0–50 ms. This is a kinematic heightfield controller. Ceilings, stacked walkable floors and arbitrary moving platforms would need additional 3D sweeps.
@@ -69,22 +69,23 @@ The automated check compares position fingerprints, finite coordinates and trian
 ## 3. Light, shade and weather the valley
 
 1. In [main.js](src/main.js) set `s = sin((hour-6)*π/12)`, day = smoothstep(−0.16,0.23,s), sunset = clamp(1−2.6|s|,0,1). Aim one directional light from 120 m away along the sun vector or its opposite at night. Intensity = (0.42 + 2.78 × day) × (1 − 0.73 × wet). Interpolate from #88aae8 to #fff2d6 with #ffa157 near sunset. Hemisphere sky/ground #bcd8f5 and #4b4232, intensity 0.32–0.92. Prefilter the 1K HDR environment for image-based lighting at (0.06 + 0.55 × day) × (1 − 0.33 × wet). These approximate diffuse bounce and reflections without dynamic global illumination.
-2. Use the sky dome in [world.js](src/world.js), zenith #040712 to #1b5c7a, horizon #0a1326 to #9ec8d9 blending towards #f09b59 at sunset. Base exponential-squared fog density = 0.000088 + 0.000037 × sunset + 0.00022 × wet. [valleyAir](src/rendering.js) reconstructs a ray from the depth texture and integrates up to 4,200 m. Per step accumulate `ds * exp(-max(y,0)/(145+65*wet)) * (.53+.75*noise) * (.00032+.0027*wet)`. Composite with opacity 1−exp(−sum). Sun forward scattering uses max(dot(ray,sun),0) raised to 12.
+2. Use the sky dome in [world.js](src/world.js), zenith #040712 to #1b5c7a, horizon #0a1326 to #9ec8d9 blending towards #f09b59 at sunset. Base exponential-squared fog density = 0.000088 + 0.000037 × sunset + 0.00022 × wet. [valleyAir](src/rendering.js) reconstructs a ray from the depth texture and integrates up to 4,200 m. Per step accumulate `ds * exp(-max(y,0)/(145+65*wet)) * (.53+.75*noise) * (.00032+.0027*wet+.0062*mist)`. Composite with opacity 1−exp(−sum). Sun forward scattering uses max(dot(ray,sun),0) raised to 12.
 3. [groundMaterial](src/rendering.js) injects GLSL into the standard physical shader. Use sRGB diffuse and linear normal maps. World noise scales are 0.033, 0.26 and 2.3 per metre. Mix a 0.228 cycle/m layer with a rotated, 0.587× layer. Add damp earth, pale dust, thin root contours and stones by noise and slope. Snow uses a noisy height band from 395 to 702 m filtered by the upward normal. Road mode blends worn cobbles and asphalt patches.
-4. [environment.js](src/environment.js) damps wetness towards 0 or 1 at 2/s. The shared uniform controls albedo, normals, rail grip and specular response. Puddles are smooth PBR highlights. The river and lake share a separate 640 × 360 mirrored scene pass with distorted projected coordinates, Fresnel and sun glints. Refresh every 32 frames beyond 38 m from shore, every 8 beyond 12 m, then every 4/2/1 frames by quality. The reflected view can lag on fast pans.
+4. [environment.js](src/environment.js) damps wetness at 1.37/s towards intensity × (1 for rain or storm, 0.38 for snow, 0 otherwise). Mist damps at 0.8/s. Changing weather advances every 70 seconds. The shared uniform controls albedo, normals, rail grip and specular response. Puddles are smooth PBR highlights. The sea, river and lake share a separate 640 × 360 mirrored scene pass with distorted projected coordinates, Fresnel and sun glints. Refresh every 32 frames beyond 38 m from shore, every 8 beyond 12 m, then every 4/2/1 frames by quality. The reflected view can lag on fast pans.
 
 ```glsl
 // Inputs from the map_fragment block of groundMaterial
 float mask = smoothstep(.46,.72,valueNoise(g*.52)+.18*detail)
            * smoothstep(.975,1.,wn.y);
 float puddle = wet*wet*mask;
-float roughnessFactor = mix(.79+.16*mid-.29*wet,.077,puddle);
+float grain = texture2D(roughnessMap,wp.xz*.37).g;
+float roughnessFactor = mix(.68+.13*mid+.16*grain-.29*wet,.077,puddle);
 vec3 tn = Ntex*2.-1.;
 tn.xy *= mix(.82,.028,puddle)*(1.-.64*snow);
 normal = normalize(tbn*tn);
 ```
 
-5. For ground cover, [meadow](src/rendering.js) makes 16 m cells with up to 512 instanced clumps of nine two-sided blades. Colour the base dark, brighten the tip with a backlight term and displace tips by up to 0.081 m. Wind fades at 23–48 m. Draw full density below 1.5 cells, 45% below 2.6, then 15%. The translucency term approximates subsurface transmission.
+5. For ground cover, [meadow](src/rendering.js) makes 16 m cells with up to 512 instanced clumps of eleven two-sided blades. Colour the base dark, brighten the tip with a backlight term and displace tips by up to 0.081 m. Wind fades at 23–48 m. Draw full density below 1.5 cells, 28% below 2.6, then 8%. The translucency term approximates subsurface transmission.
 6. For the shops, call `addDetailedBuilding` inside createWorld. [buildings.js](src/buildings.js) batches fittings by material. Alternate plaster, old timber and brick, use tinted metal with roughness 0.68, and vary grilles, shutters, AC vents, wiring, posters and stained gutters by building index. The 512 × 256 facade trim uses upper runoff and lower moss bands plus 420 seeded streaks. Dusty glazing uses a 0.19 view-dependent UV shift to simulate depth. It's an optical interior effect.
 
 ```js
@@ -100,7 +101,7 @@ addDetailedBuilding({ x: 110, z: 30, w: 8, h: 3.7, d: 6,
 
 [characters.js](src/characters.js) blends three body shapes and uses 13,380 skinned vertices per body, 16 bones and four weights per vertex. Faces have modeled features, blinking eyes, hair and individual proportions. Walking and sprinting coordinate hips, spine, elbows and knees. Cycling uses a two-link leg solver. Breathing, carrying, jumping, waving and sitting blend procedurally. See [sources and bake steps](ASSETS.md). There is no motion capture, muscle physics or facial performance capture.
 
-[rail.js](src/rail.js) contains the full controller. The depot now connects to an 18-point closed route. Generate a vertical profile at about 4 m spacing, enforce a 2.2% grade envelope, average nine neighbours and compute 16,384 arc-length subdivisions. The final interpolated 2,250.4 m route measures up to about 2.26% grade. Both track and train query the same curve.
+[rail.js](src/rail.js) contains the full controller. The depot now connects to an 18-point closed route. Generate a vertical profile at about 4 m spacing, enforce a 2.2% grade envelope, average nine neighbours and compute 16,384 arc-length subdivisions. The final interpolated 2,250.5 m route measures up to about 1.07% grade. Both track and train query the same curve.
 
 ```js
 import { alignment, advance } from './rail.js'
@@ -133,7 +134,7 @@ export function tick(seconds, wet, braking) {
 | Fog samples | 3 | 6 | 12 |
 | Directional shadow refresh | Off | Alternate frames | Every frame |
 | Foliage distance multiplier | 0.72 | 1 | 1.17 |
-| Grass cell radius | 1 | 3 | 4 |
+| Grass cell radius | 2 | 3 | 4 |
 | Facade fittings | 46 m | 92 m | 92 m |
 
 - Use one 2,048² PCF Soft map centred on the actor or engine, ±34 m, near 5 m, far 260 m, bias −0.0004 and normal bias 0.02. Additional cascades and virtual shadow maps are disabled. Cull building bases at 510 m, characters at 122 m and 104 m rail batches at 520 m.
@@ -141,3 +142,37 @@ export function tick(seconds, wet, braking) {
 - Cap the source mesh cache at 26 MB. Merge by cell and layer. Release geometry and colliders when cells retire. A 4 ms queue budget applies between cells, with immediate work for nearby cells. One expensive cell can exceed that budget. Height arrays, merged meshes, render targets and textures have separate costs.
 - For entry-level RTX profiling, start at Performance and target ≤33.3 ms/frame, ≤750 draws, ≤1.5 million triangles on ordinary frames and ≤512 MiB total GPU allocations. These are profiling targets. Reflection and shadow updates can exceed the draw budget. Check F3 on the main street, at the lake in rain and in the moving cab. Capture 60 seconds per location after warmup. Compare the 95th percentile against 33.3 ms on the target laptop before raising quality.
 - Run `npm test` to check geometry, deterministic placement, rail poses and braking, ground contact and skin weights. Run `npm run build` for the deployment bundle. Browser smoke tests cover visible gameplay. Full campaign QA and RTX hardware benchmarking remain outstanding.
+
+## 6. Districts, roads and streaming
+
+[regions.js](src/regions.js) defines the atlas, water mask and exclusion rectangles. Place new landmarks in `districts` and reserve their footprints in `reserved`. Respect the 3.5 m arrival offset on Z. For each deck add a floor query in [world.js](src/world.js) and register oriented boxes or circles for walls. The controller makes up to three separation passes using a 32 m spatial index for walls and streamed tree colliders.
+
+- The 50 × 50 sector grid uses 2 km squares. The four central sectors each contain 2,500 standing trees. The other 2,496 sectors each contain 36 plus one for the first 144 row-major sector IDs. This gives 100,000 standing trees. Cell ownership uses the 64 m cell centre. [groves.worker.js](src/groves.worker.js) prepares the four dense sectors during loading. Other sectors use an 18-entry cache. [regions.mjs](tests/regions.mjs) traverses all sectors using a simplified world fixture. Buildings and interactables add exclusions at runtime. Fallen logs are extra.
+- [trails.js](src/trails.js) uses the same polylines for map drawing, soil shading and tree exclusion. Each entry is a width and a list of XZ pairs. A 2,048² mask covers 1,024 m at 0.5 m/texel. Red controls packed earth and green marks ruts. Renew it after 185 m of movement. Keep bushes and grass 0.24 m back from the edge, trees 2.1 m. The 6 m regional routes blend into mountain passes from 22 to 88 m beyond the track edge. Detailed paths use the terrain collision mesh.
+- [rural.js](src/rural.js) adds Valley Junction, five settlement clusters and 32 additional residents. Each cluster has eight shelters. The platform top is 2.66 m, with a 4.7 m wide ramp rising 1.16 m over 6 m. Harvest Plain has 20 beds, 52 × 54 m each, about 13.88 acres in all. Generate one plant per square metre below 62 m, one per four square metres up to 181 m, then retain only the beds. A harvest gives one item, reduces the visible crop to 34% and recovers after 75 seconds of session time.
+- [life.js](src/life.js) draws cows, sheep, goats, dogs and hens within 72 m. Blue Pool has 40 fish, 530 plant clumps, 210 stones and 85 pads within 100 m. [main.js](src/main.js) queries the riverbed separately from its deck. Enter swimming at depth over 1.02 m with feet below −1.12 m, leave at about 0.63 m. Speed is 1.62 m/s or 2.56 m/s with Shift. Dive and ascend at 1.86 m/s with a 0.95 m depth margin. [soundscape.js](src/soundscape.js) synthesizes footsteps, water, surf, thunder, bicycle, motor, animal and interaction effects with Web Audio. Railway effects are in rail.js.
+
+## 7. Coastal pad and hillside works
+
+The supplied `starship.glb` and `sandstone-cliff-dwellings-optimized.glb` are the sources of the two published, simplified meshes. The game uses the checked-in binaries. To rebake them with the two originals available locally, run this from the repository root after installing dependencies.
+
+```sh
+node tools/bake-sites.mjs /path/to/starship.glb /path/to/sandstone-cliff-dwellings-optimized.glb
+node tests/sites.mjs
+```
+
+The [baker](tools/bake-sites.mjs) applies scene transforms, decodes Draco, removes stock pad terrain and selected cliff props, groups vertices on 31 cm and 41.5 cm grids and delta-encodes centimetre positions and triangle indices. The browser reads the binaries with gzip DecompressionStream. [sites.js](src/sites.js) assigns replacement PBR materials. The game fetches each 3D mesh on first approach and retains it for reuse.
+
+| Site | Centre X, Y, Z in metres | Visibility radius | Mesh triangles |
+| --- | --- | ---: | ---: |
+| North Cape | 0, 4, −48510 | 1,850 m | 258,217 |
+| Valley Steel Works | 260, 9, −205 | 780 m | 251,729 |
+
+The apron sits 8.5 cm above grade. The beach drops at 8.7% to a sea plane at −0.5 m. Press E at the directory by the access lane. The old cliff buildings are set into the hillside with a 4.25 m vertical offset. New brick piers, broken clerestories, shutters, corroded roofs, stacks, pipes, silos and a gate overlay the old structures. The yard is accessible through the gate. The towers, cliff, tanks and workshop interiors use approximate collision envelopes.
+
+## 8. Reflections, camera and GPU
+
+- Terrain uses a 256² roughness map. Road clearcoat = 0.05 + 0.78 × wet, soil clearcoat = 0.01 + 0.16 × wet. The shader combines both with normals, sky IBL and puddles. Steep slopes use triplanar rock with inclined seams. Grass colour and height follow moisture. Water depth comes from terrain samples over inland water and the beach slope at sea. Optical transmission is exp(−[0.79,0.33,0.24] × depth / max(0.29,incident cosine)). Soft foam, rain rings, player wakes and a wet strip from −0.49 to +0.44 m disguise the edges.
+- Wet reflections trace up to 20 screen-space samples against depth when wetness exceeds 0.12, distance is under 46 m and normal.y exceeds 0.84. At step k advance by 0.1 + 0.077k metres, accept a gap of 0.015 to 0.18 + 0.061k metres and fade near edges. Rays cannot see off-screen objects. Water uses planar reflections. These techniques do not require hardware ray tracing.
+- Camera blur reprojects depth into the previous view-projection matrix. Scale UV displacement by 0.39, clamp to ±0.014 and blend four extra taps. This captures camera movement only. Y toggles an 84° sky camera. Drag or use arrow keys from −1.569 to +1.569 radians in pitch and through unlimited yaw.
+- The WebGL renderer requests high performance. Check the browser's reported device in Options or F3 after entering the game. GPU names can be masked for privacy. GPU preference and driver selection are controlled by the browser and OS. Compare warm frame times with the same preset, weather, camera, window size and location.

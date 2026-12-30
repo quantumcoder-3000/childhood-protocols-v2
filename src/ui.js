@@ -1,4 +1,5 @@
 import { ITEM_LABELS, QUEST_DESCRIPTIONS, CHAPTER_INFO } from './state.js';
+import {paintLines} from './trails.js';
 import { LANDMARKS, getTerrainHeight } from './world.js';
 
 export function createUI(state, world, player, rocket) {
@@ -51,11 +52,16 @@ export function createUI(state, world, player, rocket) {
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
+  let previousInventory;
   function updateHud() {
     document.getElementById('hud-datetime').textContent = state.getFormattedDateTime();
     document.getElementById('hud-quest').textContent = state.questState.startsWith('QS_Ch01') ? (state.rodeBike?'Meet Gopal on the lake pier. Dismount with E to talk.':'Ride your bicycle to meet Gopal at the lake pier.') : (QUEST_DESCRIPTIONS[state.questState] || '').replace(/^Ch.*?: /,'');
     const ch = CHAPTER_INFO[state.questState];
     document.getElementById('hud-location').textContent = ch ? ch.title.toUpperCase() : 'VILLAGE OF CHILDHOOD';
+    if(world.visit){
+      document.getElementById('hud-location').textContent='FREE EXPLORE   /   '+world.visit.name.toUpperCase();
+      document.getElementById('hud-quest').textContent='M  ·  Travel      /      V  ·  First person      /      H  ·  Hide HUD';
+    }
     document.getElementById('hud-inspiration').textContent = `INSPIRATION: ${state.inspirationPoints}`;
     document.getElementById('stamina-fill').style.width = `${Math.round(player.stamina)}%`;
 
@@ -71,10 +77,11 @@ export function createUI(state, world, player, rocket) {
 
     const invBar = document.getElementById('hud-inventory-bar');
     const entries = Object.entries(state.inventory).filter(([, v]) => v > 0);
-    invBar.innerHTML = entries
+    const inventoryMarkup = entries
       .map(([k, v]) => `<div class="inv-tag">${ITEM_LABELS[k] || k}: ${v}</div>`)
       .join('');
 
+    if(inventoryMarkup!==previousInventory){invBar.innerHTML=inventoryMarkup;previousInventory=inventoryMarkup;}
     const flightBar = document.getElementById('hud-flight-telemetry');
     if (rocket.phase === 'AtmosphericAscent' || rocket.phase === 'MaxQCoast') {
       flightBar.classList.remove('hidden');
@@ -85,6 +92,7 @@ export function createUI(state, world, player, rocket) {
     }
 
     const target=getQuestObjectiveCoords();
+    if(world.visit){document.getElementById('bearing').style.display='none';drawMinimap();return;}
     const dx=target.x-player.mesh.position.x,dz=target.z-player.mesh.position.z;
     const angle=player.camYaw-Math.atan2(-dx,-dz);
     const el=document.getElementById('bearing');
@@ -143,6 +151,28 @@ export function createUI(state, world, player, rocket) {
 
     const toMap = (wx, wz) => [(wx - px) * scale, (wz - pz) * scale];
 
+    const patch=(x,z,w,d,color)=>{
+      minimapCtx.fillStyle=color;
+      minimapCtx.fillRect((x-px)*scale,(z-pz)*scale,w*scale,d*scale);
+    };
+    if(pz<-48000){
+      const edge=-48628-Math.min(1,Math.abs(px)/440)*32*Math.sin(px*.007);
+      patch(px-165,edge-2100,330,2100,'#245469');
+      patch(px-165,edge,330,45,'#897965');
+      patch(-35,-48555,80,90,'#615e56');patch(-76,-48555,39,46,'#78858a');
+      patch(10,-48465,8,178,'#88847b');patch(-25,-48516,12,12,'#312d28');
+      patch(-7,-48517,14,14,'#eae3cc');
+    }
+    if(Math.abs(pz+205)<172&&Math.abs(px-260)<172){
+      patch(216,-193,88,28,'#5d5b55');patch(213,-230,94,39,'#854934');
+      for(const x of [218,266])patch(x,-166,36,1.4,'#c49677');
+    }
+    if(Math.abs(pz-600)<270&&Math.abs(px-620)<260){
+      for(let i=0;i<20;i++)patch(474+60*(i%5),474+62*Math.floor(i/5),52,54,i%2?'#606839':'#847339');
+    }
+    patch(-591,397,62,5.6,'#ad9273');patch(-635,404,136,2,'#d6d0c4');
+
+    paintLines(minimapCtx,px,pz,scale,170);
     // Dirt Roads & Country Trails
     minimapCtx.strokeStyle = '#6b5a45';
     minimapCtx.lineWidth = 8;
@@ -207,7 +237,9 @@ export function createUI(state, world, player, rocket) {
     }
 
     // Active Quest Objective Beacon
-    const obj = getQuestObjectiveCoords();
+    const visit=world.visit;
+    const obj=visit?.id==='mill'?{x:269,z:-164}:
+      visit?.id==='coast'||visit?.id==='apron'?{x:6,z:-48462}:visit||getQuestObjectiveCoords();
     const [ox, oz] = toMap(obj.x, obj.z);
     const dist = Math.hypot(ox, oz);
     const maxR = cx - 10;
@@ -234,20 +266,20 @@ export function createUI(state, world, player, rocket) {
     minimapCtx.fill();
   }
 
-  // --- Interactive World Atlas Map & Waypoints [M] (12km x 12km Valley) ---
+  // --- Interactive World Atlas Map & Waypoints [M] (100 km region) ---
   function openMapModal() {
     const buttons = LANDMARKS.map(
       (lm) => `<button class="action-btn" data-tp="${lm.id}" title="${lm.desc || ''}">${lm.name}</button>`
     ).join('');
     openModal(`
       <div class="modal-header">
-        <h2>CHILDHOOD VALLEY ATLAS — 12 KM × 12 KM WORLD MAP</h2>
+        <h2>VALLEY ATLAS · 100 × 100 KM</h2>
         <button class="close-btn" id="m-close">[ESC] CLOSE</button>
       </div>
       <div style="display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start;">
         <canvas id="world-atlas-canvas" width="380" height="380" style="border:2px solid rgba(226,206,170,0.6); border-radius:6px; background:#142018; flex-shrink:0;"></canvas>
         <div style="flex:1; min-width:240px;">
-          <p style="margin-top:0;">Choose a destination to fast travel.</p>
+          <p style="margin-top:0;">Choose a destination. The inset shows the full region.</p>
           <div style="max-height:310px; overflow-y:auto;">${buttons}</div>
         </div>
       </div>
@@ -292,6 +324,7 @@ export function createUI(state, world, player, rocket) {
     actx.fill();
 
     // Clean, non-overlapping Atlas Labels (grouped village + spaced outer landmarks)
+    actx.save();actx.translate(aw/2,ah/2);paintLines(actx,0,0,.16,1240);actx.restore();
     const atlasPins = [
       { x: 0, z: 0, label: 'Childhood Village' },
       { x: -46, z: 54, label: 'Lake Boat Dock' },
@@ -300,6 +333,8 @@ export function createUI(state, world, player, rocket) {
       { x: -412, z: -328, label: 'Pine Waterfall' },
       { x: -548, z: 405, label: 'Railway Cryo Depot' },
       { x: 452, z: 312, label: 'Windmill Farm' },
+      { x: 260, z: -205, label: 'Old steel works' },
+      { x: 620, z: 635, label: 'Harvest plain' },
       { x: 632, z: -468, label: 'Temple Ruins' },
       { x: -355, z: -765, label: 'Glacier Radio Peak' },
       { x: 0, z: 165, label: 'River Bridge' },
@@ -318,6 +353,13 @@ export function createUI(state, world, player, rocket) {
     }
     actx.textAlign = 'left';
 
+
+    actx.fillStyle='#0d211ef0';actx.fillRect(6,6,101,115);
+    actx.fillStyle='#f4cf98';actx.fillText('100 km region',13,21);
+    for(const p of LANDMARKS){
+      actx.fillStyle='#ffbf5e';actx.fillRect(55+p.x*.00093,68+p.z*.00093,4,4);
+    }
+    actx.fillStyle='#64facd';actx.fillRect(54+player.mesh.position.x*.00093,67+player.mesh.position.z*.00093,5,5);
     // Live Player marker
     const actor = player.onBoat ? world.playableBoat.mesh : (player.onBike ? player.bike.mesh : player.mesh);
     const [plx, plz] = toAtlas(actor.position.x, actor.position.z);
@@ -330,8 +372,14 @@ export function createUI(state, world, player, rocket) {
       btn.onclick = () => {
         const lm = LANDMARKS.find((l) => l.id === btn.dataset.tp);
         if (lm) {
+          if(lm.id==='swim'&&player.carriedItem){showToast('Set the load down before swimming.');return;}
+          if(lm.id==='swim')player.onBike=false;
+          player.swimming=false;player.dive=0;player.verticalVel=0;player.grounded=true;
+          player.camYaw=lm.yaw??(lm.id==='station'?Math.PI:0);player.camPitch=lm.pitch??.16;
+          player.mesh.rotation.set(0,player.camYaw+Math.PI,0);
+          player.bike.yaw=player.camYaw+Math.PI;
           const tz = lm.id==='lake' ? 46.3 : lm.z + 3.5;
-          const y = getTerrainHeight(lm.x, tz);
+          const y = lm.id==='swim'?-1.55:getTerrainHeight(lm.x, tz);
           if (player.onBoat) {
             player.onBoat = false;
             player.mesh.visible = !player.isFirstPerson;
@@ -343,6 +391,7 @@ export function createUI(state, world, player, rocket) {
           } else {
             player.mesh.position.set(lm.x, y, tz);
           }
+          if(world.visit)world.visit=lm;
           showToast(`Traveled to ${lm.name}`);
           closeModal();
         }

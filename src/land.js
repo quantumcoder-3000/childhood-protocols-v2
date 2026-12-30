@@ -27,9 +27,10 @@ export function mountain(x,z){
 const div=(x,z)=>Math.max(Math.abs(x+.5),Math.abs(z+.5))<1?256:
   Math.max(Math.abs(x+.5),Math.abs(z+.5))<2?64:32;
 export function heightField(raw){
-  const tiles=new Map();
+  const tiles=new Map(),central=new Map();
   function tile(i,j){
-    const key=i*30+j;
+    const key=i*256+j;
+    if(central.has(key))return central.get(key);
     if(tiles.has(key))return tiles.get(key);
     const n=div(i,j),step=500/n,values=new Float32Array((n+1)**2);
     for(let b=0;b<=n;b++)for(let a=0;a<=n;a++){
@@ -43,10 +44,13 @@ export function heightField(raw){
       } else y=raw(x,z);
       values[b*(n+1)+a]=y;
     }
-    const data={values,n,step};tiles.set(key,data);return data;
+    const data={values,n,step};
+    if(n>=64){central.set(key,data);return data;}
+    if(tiles.size>=124)tiles.delete(tiles.keys().next().value);
+    tiles.set(key,data);return data;
   }
   function sample(x,z){
-    x=clamp(x,-6000,5999.999);z=clamp(z,-6000,5999.999);
+    x=clamp(x,-50000,49999.999);z=clamp(z,-50000,49999.999);
     const i=Math.floor(x/500),j=Math.floor(z/500);
     const {values:h,n,step}=tile(i,j);
     const a=(x-500*i)/step,b=(z-500*j)/step;
@@ -55,58 +59,67 @@ export function heightField(raw){
       h[k+n+2]*(u+v-1)+h[k+1]*(1-v)+h[k+n+1]*(1-u);
   }
   function render(scene,material){
-    // The height cache is shared with collision. Stream detailed tiles around the
-    // eye and keep low-resolution silhouettes. Border interpolation closes distant T-joints.
-    const tiles=[];
-    function geometry(t,coarse){
-      const {i,j}=t,{values,n}=tile(i,j);
-      const res=coarse?Math.min(n,16):n;
-      const geo=new T.PlaneGeometry(500,500,res,res);
+    const active=new Map();
+    function build(i,j,near){
+      const data=near?tile(i,j):null;
+      const n=near?data.n:16;
+      const geo=new T.PlaneGeometry(500,500,n,n);
       geo.rotateX(-Math.PI/2);geo.translate(i*500+250,0,j*500+250);
       const p=geo.attributes.position;
-      for(let b=0;b<=res;b++)for(let a=0;a<=res;a++){
-        const k=b*(res+1)+a;
-        p.setY(k,values[(b*(n+1)+a)*(n/res)]);
-        geo.attributes.uv.setXY(k,p.getX(k)/8,-p.getZ(k)/8);
+      for(let k=0;k<p.count;k++){
+        const x=p.getX(k),z=p.getZ(k);
+        p.setY(k,near?data.values[k]:raw(x,z));
+        geo.attributes.uv.setXY(k,x/8,-z/8);
+      }
+      // Match the border to the 16-interval horizon beyond the active ring.
+      if(near)for(let side=0;side<4;side++){
+        const neighbor=active.get((i+[-1,1,0,0][side])*256+j+[0,0,-1,1][side]);
+        if(neighbor?.near)continue;
+        const stride=n/16,idx=v=>side<2?v*(n+1)+side*n:(side-2)*n*(n+1)+v;
+        for(let a=1;a<n;a++){
+          const lo=a-a%stride;
+          p.setY(idx(a),lerp(p.getY(idx(lo)),p.getY(idx(lo+stride)),(a-lo)/stride));
+        }
       }
       geo.computeVertexNormals();
-      // Snap a loaded tile's coarse-facing border to the actual far mesh.
-      if(!coarse){
-        for(let edge=0;edge<4;edge++){
-          const adj=tiles[(j+12+(edge===2?-1:edge===3?1:0))*24+i+12+(edge===0?-1:edge===1?1:0)];
-          if(!adj||adj.active)continue;
-          const stride=n/16;
-          const id=v=>edge<2?v*(n+1)+edge*n:(edge-2)*n*(n+1)+v;
-          for(let a=1;a<n;a++){
-            const lo=a-a%stride;
-            p.setY(id(a),lerp(p.getY(id(lo)),p.getY(id(lo+stride)),(a-lo)/stride));
-          }
-        }
-      }
       return geo;
     }
-    for(let j=-12;j<12;j++)for(let i=-12;i<12;i++){
-      const t={i,j,active:false};
-      t.low=geometry(t,true);
-      t.mesh=new T.Mesh(t.low,material);
-      t.mesh.name='Relief '+i+','+j;scene.add(t.mesh);tiles.push(t);
-    }
-    let x=Infinity,z=Infinity;
+    let cx,cz,pending=[];
     return camera=>{
-      if(Math.hypot(x-camera.position.x,z-camera.position.z)<180)return;
-      x=camera.position.x;z=camera.position.z;
-      const dirty=new Set();
-      for(const [k,t] of tiles.entries()){
-        const active=Math.hypot(t.i*500+250-x,t.j*500+250-z)<(t.active?1500:1260);
-        if(active!==t.active){
-          t.active=active;
-          for(const i of [k,k+1,k-1,k+24,k-24])if(tiles[i])dirty.add(tiles[i]);
+      const x=Math.floor(camera.position.x/500),z=Math.floor(camera.position.z/500);
+      if(cx!==x||cz!==z){
+        cx=x;cz=z;
+        const seen=new Set(),dirty=new Set();
+        for(let i=Math.max(-100,x-12);i<=Math.min(99,x+12);i++)
+        for(let j=Math.max(-100,z-12);j<=Math.min(99,z+12);j++){
+          const key=i*256+j,d=Math.hypot(i-x,j-z);
+          if(d>12.65)continue;
+          seen.add(key);
+          const t=active.get(key)||{i,j};
+          active.set(key,t);t.d=d;
+          if(t.near!==(d<=3.2)){
+            t.near=d<=3.2;
+            for(const k of [key,key-1,key+1,key-256,key+256])dirty.add(k);
+          }
         }
+        pending=[];
+        for(const [k,t] of active){
+          if(!seen.has(k)){
+            if(t.mesh){scene.remove(t.mesh);t.mesh.geometry.dispose();}
+            active.delete(k);continue;
+          }
+          if(!t.mesh||t.refresh||t.near&&dirty.has(k)||t.mesh.userData.near!==t.near){
+            t.refresh=true;pending.push(t);
+          }
+        }
+        pending.sort((a,b)=>b.d-a.d);
       }
-      for(const t of dirty){
-        if(t.mesh.geometry!==t.low)t.mesh.geometry.dispose();
-        t.mesh.geometry=t.active?geometry(t,false):t.low;
-        t.mesh.receiveShadow=t.active;
+      const start=performance.now();
+      while(pending.length&&(pending.at(-1).d<2||performance.now()-start<3)){
+        const t=pending.pop(),g=build(t.i,t.j,t.near);
+        if(!t.mesh){t.mesh=new T.Mesh(g,material);scene.add(t.mesh);}
+        else {t.mesh.geometry.dispose();t.mesh.geometry=g;}
+        t.mesh.receiveShadow=t.mesh.userData.near=t.near;t.refresh=false;
       }
     };
   }
@@ -120,7 +133,7 @@ export function sweep(pos,dx,dz,body,surface,resolve,radius=capsule.radius){
   let blocked=false;
   for(let i=0;i<steps;i++){
     const before=pos.clone(),old=surface(pos.x,pos.z);
-    pos.x=clamp(pos.x+dx/steps,-5998,5998);pos.z=clamp(pos.z+dz/steps,-5998,5998);
+    pos.x=clamp(pos.x+dx/steps,-49998,49998);pos.z=clamp(pos.z+dz/steps,-49998,49998);
     resolve(pos,radius);
     const base=surface(pos.x,pos.z), rise=base-old;
     if(base>pos.y+capsule.step && rise>0){pos.copy(before);blocked=true;break;}

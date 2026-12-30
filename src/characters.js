@@ -75,11 +75,12 @@ export function createHumanCharacter(options={}){
     parent.add(item);return item;
   }
   const leatherMat=surface(0x39241a),soleMat=surface(0xc7b698),shirtMat=surface(options.shirtColor||0x853221);
+  let pack;
   if (options.backpack) {
     const canvasMat = new THREE.MeshStandardMaterial({
       color:0x816344, roughness:.92, bumpMap:tex.fabricBump, bumpScale:.012
     });
-    const pack = new THREE.Group();
+    pack = new THREE.Group();
     torsoGroup.add(pack);
     pack.position.set(0,.161,-.174);
     function piece(x,y,z,w,h,d,m=canvasMat,r=.018) {
@@ -156,6 +157,8 @@ export function createHumanCharacter(options={}){
     const now=performance.now()/1000,dt=Math.max(.001,Math.min(.08,now-last)),mix=last?1-Math.exp(-dt*(speed>1?32:23)):1;
     last=now;
     for(const p of poses)p.set(0,0,0);
+    const swim=mode==='swim';
+    if(pack)pack.visible=!swim;
     const walk=mode==='walk'||(mode==='carry'&&speed>0),bike=mode==='bike',boat=mode==='boat',jump=mode==='jump';
     const run=walk&&speed>1, stride=run?.87:.5;
     const breath=Math.sin(now*2.35+phase);
@@ -196,6 +199,17 @@ export function createHumanCharacter(options={}){
       if(mode==='carry'){arm.x=-.98;elbow.x=-.62;}
       if(mode==='wave'&&s<0){arm.x=-2.17;arm.z=-.44+.23*Math.sin(now*9);elbow.x=-.63;}
     }
+    if(swim){
+      poses[0].x=1.21+.075*Math.sin(2*t);
+      poses[1].x=.11;poses[2].x=-.39;poses[3].x=-.43;
+      for(const [s,i] of [[1,4],[-1,10]]){
+        const a=t+(s===1?0:Math.PI);
+        poses[i].set(-1.57-1.43*Math.cos(a),.04,s*(.22+.72*Math.max(0,Math.sin(a))));
+        poses[i+1].x=-.58-.46*Math.sin(a);
+        poses[i+3].x=-.16+.28*s*Math.sin(2*t);
+        poses[i+4].x=.24+.21*s*Math.cos(2*t);poses[i+5].x=.35;
+      }
+    }
     for(let i=0;i<bones.length;i++){
       const r=bones[i].rotation,p=poses[i];r.set(r.x+(p.x-r.x)*mix,r.y+(p.y-r.y)*mix,r.z+(p.z-r.z)*mix);
     }
@@ -205,5 +219,5 @@ export function createHumanCharacter(options={}){
     animateIdle:t=>animate('idle',t),animateWalk:(t,v)=>animate('walk',t,v),
     animateBikeRide:(t,v)=>animate('bike',t,1,v),animateBoatRide:(t,v,r)=>animate('boat',t,v,r),
     animateCarry:(t,w)=>animate('carry',t,w?.8:0),animateWave:t=>animate('wave',t),
-    animateJump:v=>animate('jump',v)};
+    animateSwim:t=>animate('swim',t),animateJump:v=>animate('jump',v)};
 }

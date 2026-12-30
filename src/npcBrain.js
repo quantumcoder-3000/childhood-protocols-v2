@@ -23,13 +23,13 @@ const CITIZEN_CHATTER = [
 export function talkToCitizen(npc, state, showToast) {
   const idx = Math.floor(Math.random() * CITIZEN_CHATTER.length);
   const line = CITIZEN_CHATTER[idx](npc.name, state);
-  showToast(line);
+  showToast(npc.line?npc.name+' — '+npc.line:line);
   npc.state = 'Reacting';
   npc.stateTimer = 3.5;
 }
 
 export function updateNPCsAndCollisions(dt, nowSec, world, player, state, showToast) {
-  const npcs = world.npcs;
+  const npcs = world.npcs.filter(n=>n.pos.distanceToSquared(world.train.s.active?world.train.engine.position:player.mesh.position)<155**2);
   const actorPos = player.onBike ? player.bike.mesh.position : player.mesh.position;
   const playerRadius = player.onBike ? 0.65 : 0.42;
   const npcRadius = 0.42;
@@ -142,6 +142,7 @@ export function updateNPCsAndCollisions(dt, nowSec, world, player, state, showTo
     }
   }
 
+  if(world.train.s.active||player.swimming)return;
   // 3. SOLID Player / Bicycle <-> NPC Separation & Reactive Dialogue!
   for (let i = 0; i < npcs.length; i++) {
     const npc = npcs[i];

@@ -1,10 +1,10 @@
 {
   "name": "childhood-protocols-playable",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/world.mjs",
+    "test": "node tests/world.mjs && node tests/sites.mjs && node tests/regions.mjs --all",
     "dev": "vite --port 4173 --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --port 4173 --host 127.0.0.1 --strictPort"

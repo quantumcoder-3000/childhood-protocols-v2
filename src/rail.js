@@ -28,7 +28,7 @@ export function alignment(height){
   const n=Math.ceil(planarLength/4),ds=planarLength/n;
   const samples=Array.from({length:n},(_,i)=>{
     const p=path.getPointAt(i/n);
-    p.y=Math.max(3.42,height(p.x,p.z)+.83);return p;
+    p.y=Math.max(3.42+1.92*(1-Math.cos(i/n*4*Math.PI)),height(p.x,p.z)+.83);return p;
   });
   const wrap=i=>(i+n)%n;
   for(let j=0;j<n*2;j++)for(let s of [1,-1]){
@@ -70,6 +70,7 @@ export function advance(s,dt,gradient,wet,braking){
 }
 function sound(){
   let ac,engine,gain;
+  const volumeScale=()=>Number(document.getElementById('sfx').value)/100;
   function start(){
     if(!window.AudioContext)return;
     if(!ac){
@@ -83,13 +84,13 @@ function sound(){
     if(!ac)return;
     const osc=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
     osc.type=type;osc.frequency.value=f;
-    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(volume,t+.012);
+    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(Math.max(.0001,volume*volumeScale()),t+.012);
     g.gain.exponentialRampToValueAtTime(.0001,t+duration);
     osc.connect(g).connect(ac.destination);osc.start();osc.stop(t+duration);
   }
   return {start,hit,run(active,notch){
     if(!ac)return;
-    gain.gain.setTargetAtTime(active?.037:0,ac.currentTime,.06);
+    gain.gain.setTargetAtTime(active?.037*volumeScale():0,ac.currentTime,.06);
     engine.frequency.setTargetAtTime(38+notch*4,ac.currentTime,.1);
   }};
 }

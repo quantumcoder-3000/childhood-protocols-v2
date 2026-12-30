@@ -1,3 +1,6 @@
+import {sound,action} from './soundscape.js';
+import {waterway,districts} from './regions.js';
+import {field} from './world.js';
 import { sweep, debugProbe } from './land.js';
 import { valleyAir } from './rendering.js';
 import { weatherSystem } from './environment.js';
@@ -24,6 +27,12 @@ const loading = document.getElementById('loading');
 const ready = new Promise(resolve => { THREE.DefaultLoadingManager.onLoad = resolve; });
 THREE.DefaultLoadingManager.onProgress = (_,n,total) => { loading.textContent = 'Loading landscape  ·  '+n+' / '+total; };
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const gl=renderer.getContext();
+const gpuInfo=gl.getExtension('WEBGL_debug_renderer_info');
+const device=gpuInfo?gl.getParameter(gpuInfo.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
+const adapter=device.replace(/^ANGLE\s*\([^,]+,\s*/,'').split(/ Direct3D|, D3D|, OpenGL/)[0];
+document.getElementById('adapter').textContent='WebGL 2  ·  '+adapter+
+  (/swiftshader|llvmpipe|software|basic render/i.test(device)?'  ·  Software rendering active':'');
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(1);
 renderer.shadowMap.enabled = true;
@@ -92,7 +101,19 @@ physWorld.broadphase = new CANNON.SAPBroadphase(physWorld);
 
 const state = new TimelineState();
 const world = createWorld(scene, physWorld);
+let grovesReady;
+try{
+  grovesReady=world.precompute(new Worker(new URL('./groves.worker.js',import.meta.url),{type:'module'}));
+}catch{ /* Embedded browsers may require synchronous placement. */ }
 const player = createPlayerAndBicycle(scene, physWorld);
+// Soft contact shadow remains visible on the low-cost preset.
+const axis=new THREE.Vector3(0,0,1),normal=new THREE.Vector3();
+const contact=new THREE.Mesh(new THREE.PlaneGeometry(1.45,1.02),new THREE.ShaderMaterial({
+  transparent:true,depthWrite:false,
+  vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:'varying vec2 st;void main(){float d=length(st-.5);gl_FragColor=vec4(.012,.01,.009,.45*(1.-smoothstep(0.,.49,d)));}'
+}));
+scene.add(contact);
 const rocket = createRocketAndTelemetry(scene, renderer, world, state);
 const ui = createUI(state, world, player, rocket);
 
@@ -102,8 +123,31 @@ const probe=debugProbe(scene,player,getTerrainHeight);
 const stats=document.getElementById('devstats');
 let shadowFrame=0,lastStats=0, frames=0,trainYaw=0,trainPitch=0;
 renderer.info.autoReset=false;
+const climate=document.getElementById('weather'),switcher=document.getElementById('weather-toggle'),orbit=document.getElementById('orbit'),quick=document.getElementById('quick');
+let spinning=false,skyView=false,savedPitch=.14;
+const skyButton=document.getElementById('sky-look');
+function toggleSky(){
+  if(player.isStargazing||rocket.cameraMode!=='normal')return;
+  skyView=!skyView;skyButton.classList.toggle('active',skyView);skyButton.blur();
+  skyButton.textContent=skyView?'Y · Return':'Y · Sky';
+  if(skyView){savedPitch=player.camPitch;player.camPitch=-1.569;}
+  else player.camPitch=savedPitch;
+  lastLook=performance.now();
+}
+skyButton.onclick=toggleSky;
+function cycleWeather(){
+  climate.selectedIndex=(climate.selectedIndex+1)%climate.options.length;
+  climate.dispatchEvent(new Event('change'));
+}
+switcher.onclick=()=>{cycleWeather();switcher.blur();};
+function toggleOrbit(){
+  spinning=!spinning;
+  orbit.classList.toggle('active',spinning);
+  orbit.blur();
+}
+orbit.onclick=toggleOrbit;
 function drive(){
-  if(player.onBoat||player.onBike||player.carriedItem||player.isStargazing||rocket.cameraMode!=='normal'){
+  if(player.swimming||player.onBoat||player.onBike||player.carriedItem||player.isStargazing||rocket.cameraMode!=='normal'){
     ui.showToast('Return to walking mode first.');return;
   }
   if(train.s.active){
@@ -123,14 +167,34 @@ function drive(){
 }
 function stream(t,initial=false){
   world.relief(camera);
+  world.trails.update(camera.position);
   world.forest(camera,t,quality.value,initial);world.grass(camera,quality.value);
   world.dome.position.copy(camera.position);
   world.skyGroup.position.copy(camera.position);
+  world.sunDisc.position.copy(world.skyUniforms.sunDir.value).multiplyScalar(6277).add(camera.position);
+  world.moonDisc.position.copy(world.skyUniforms.sunDir.value).multiplyScalar(-6277).add(camera.position);
   for(const {base,kit} of world.facades){
     const d=camera.position.distanceTo(base.position);base.visible=d<510;kit.visible=d<(quality.value==="lite"?46:92);
   }
   for(const npc of world.npcs)npc.rig.root.visible=npc.pos.distanceToSquared(camera.position)<122**2;
-  air(world.skyUniforms,t);
+  world.rural(camera.position,t);
+  world.sites(camera.position,t);
+  const feet=player.mesh.position;
+  contact.visible=player.mesh.visible&&player.grounded&&!player.swimming&&!player.onBoat&&!player.onBike;
+  if(contact.visible){
+    const h=getTerrainHeight(feet.x,feet.z);
+    contact.position.set(feet.x,h+.034,feet.z);
+    contact.quaternion.setFromUnitVectors(axis,normal.set(getTerrainHeight(feet.x-.14,feet.z)-getTerrainHeight(feet.x+.14,feet.z),
+      .28,getTerrainHeight(feet.x,feet.z-.14)-getTerrainHeight(feet.x,feet.z+.14)).normalize());
+  }
+  world.water.region(camera.position.z);
+  world.water.wake.set(feet.x,feet.z,player.onBoat?1.3:player.swimming?Math.max(.01,1-player.dive):feet.y<-.47?.38:0);
+  world.wildlife(camera.position,t);
+  const underwater=camera.position.y<-.505&&waterway(camera.position.x,camera.position.z);
+  air(world.skyUniforms,t,underwater);
+  quick.hidden=hudHidden||ui.isModalOpen();
+  const label='G  ·  '+climate.selectedOptions[0].textContent+(climate.value==='cycle'?' / '+world.weather:'');
+  if(switcher.textContent!==label)switcher.textContent=label;
 }
 function draw(t,initial=false){
   stream(t,initial);
@@ -142,11 +206,11 @@ function draw(t,initial=false){
   frames++;
   if(t-lastStats>.55){
     const ms=1000*(t-lastStats)/frames;
-    if(!stats.hidden)stats.textContent=(1000/ms).toFixed(0)+(fallback?' updates/s · ':' fps · ')+ms.toFixed(1)+' ms · '+renderer.info.render.calls+' calls · '+Math.round(renderer.info.render.triangles/1000)+'k triangles · '+(train.s.active?'Chainage '+train.s.distance.toFixed(1)+' m':probe.update());
+    if(!stats.hidden)stats.textContent=adapter+'\n'+(1000/ms).toFixed(0)+(fallback?' updates/s · ':' fps · ')+ms.toFixed(1)+' ms · '+renderer.info.render.calls+' calls · '+Math.round(renderer.info.render.triangles/1000)+'k triangles · '+(train.s.active?'Chainage '+train.s.distance.toFixed(1)+' m':probe.update());
     lastStats=t;frames=0;
   }
 }
-let gameStarted = false;
+let gameStarted = false,lastHud=-100;
 let isPointerDragging = false;
 
 window.addEventListener('resize',resize);
@@ -158,7 +222,7 @@ const release = () => {
 };
 window.addEventListener('blur', ()=>{release();train.mute();});
 settings.addEventListener('close', release);
-function save() { if (gameStarted && !train.s.active) checkpoint(state,player,world); }
+function save() { if (gameStarted && !world.visit && !train.s.active) checkpoint(state,player,world); }
 window.addEventListener('pagehide', save);
 state.onChange(event => {
   if (['quest','inventory'].includes(event)) queueMicrotask(save);
@@ -206,7 +270,7 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     release();
     save();
-    train.mute();
+    train.mute();sound(0,0,player,world,state,keys,true);
     settings.showModal();
     return;
   }
@@ -218,6 +282,13 @@ window.addEventListener('keydown', (e) => {
   }
   if (ui.isModalOpen()) return;
 
+  action(k);
+  if(k==='g'){cycleWeather();return;}
+  if(k==='p'){toggleOrbit();return;}
+  if(k==='y'){toggleSky();return;}
+  if(k.startsWith('arrow'))e.preventDefault();
+  if(skyView&&['m','t','r','v'].includes(k))toggleSky();
+  if(k===' '&&player.swimming){e.preventDefault();return;}
   if (k==='f3'){e.preventDefault();probe.g.visible=!probe.g.visible;stats.hidden=!probe.g.visible;return;}
   if(k==='r'){drive();return;}
   if(train.s.active){
@@ -256,13 +327,14 @@ window.addEventListener('keyup', (e) => {
 
 canvas.addEventListener('mousedown', () => {
   if (!gameStarted || ui.isModalOpen()) return;
+  if(spinning)toggleOrbit();
   isPointerDragging = true;
 });
 window.addEventListener('mouseup', () => { isPointerDragging = false; });
 window.addEventListener('mousemove', (e) => {
   if (!gameStarted || ui.isModalOpen()) return;
   if (document.pointerLockElement === canvas || isPointerDragging) {
-    if(train.s.active){
+    if(train.s.active&&!skyView){
       trainYaw-=e.movementX*.004;
       trainPitch=THREE.MathUtils.clamp(trainPitch+e.movementY*.003,-.24,.63);return;
     }
@@ -270,15 +342,24 @@ window.addEventListener('mousemove', (e) => {
     player.camYaw -= e.movementX * 0.0035;
     player.camPitch = THREE.MathUtils.clamp(
       player.camPitch + e.movementY * 0.003,
-      player.isStargazing ? -1.35 : (player.isFirstPerson ? -0.9 : -0.25),
-      player.isStargazing ? 0.1 : (player.isFirstPerson ? 0.9 : 1.05)
+      -1.569,player.isStargazing?.1:1.569
     );
   }
 });
 
-export async function start(saved,driveFirst=false) {
-  restore(saved,state,player,world);
-  await ready;
+export async function start(saved,driveFirst=false,visit=null) {
+  world.visit=districts.find(l=>l.id===visit);
+  if(!world.visit)restore(saved,state,player,world);
+  else {
+    const stop=world.visit,z=stop.z+3.5;
+    state.setDateAndTime(1984,6,14,15.7);
+    player.camYaw=stop.yaw;player.camPitch=stop.pitch;
+    player.mesh.position.set(stop.x,getTerrainHeight(stop.x,z),z);
+    player.mesh.rotation.set(0,stop.yaw+Math.PI,0);
+    player.grounded=true;
+    await world.sites(player.mesh.position);
+  }
+  await Promise.all([ready,grovesReady]);
   loading.textContent='Warming up graphics…';
   updateAtmosphere(0);
   if(driveFirst){
@@ -417,6 +498,15 @@ function handleInteract() {
   const target = getFocusedInteractable();
   if (!target) return;
 
+  if(target.type==='survey'){
+    ui.showToast(target.note);return;
+  }
+  if(target.type==='crop'){
+    const now=performance.now()*.001;
+    if(target.readyAt>now)return ui.showToast('Next harvest in '+Math.ceil(target.readyAt-now)+' s.');
+    target.readyAt=now+75;
+    state.addItem(target.name,1);ui.showToast('Gathered '+target.name.toLowerCase()+' · stored in inventory');return;
+  }
   if (target.type === 'bicycle') {
     if(player.carriedItem) return ui.showToast('Drop the load first with F.');
     state.rodeBike=true;
@@ -425,6 +515,7 @@ function handleInteract() {
     ui.showToast('Riding Bicycle! [WASD] Pedal/Steer, [L] Dynamo Light, [V] Eye View, [E] Dismount');
   } else if (target.type === 'boat') {
     if(state.questState.startsWith('QS_Ch01')) return ui.showToast('Speak to Gopal on the pier first.');
+    player.swimming=false;player.dive=0;
     player.onBoat = true;
     player.mesh.visible = !player.isFirstPerson; // Keep the boy VISIBLE steering the boat!
     ui.showToast('Sailing Wooden Motorboat! [WASD] Throttle/Rudder, [L] Bow Lamp, [V] Eye View, [E] Disembark');
@@ -630,6 +721,9 @@ function updatePhysicsAndMovement(dt, nowSec) {
     const old=bike.mesh.position.clone();
     const blocked=sweep(bike.mesh.position,Math.sin(bike.yaw)*bike.speed*dt,Math.cos(bike.yaw)*bike.speed*dt,
       {grounded:true},getTerrainHeight,(p,r)=>resolveSolidCollisions(p,r,world),.65);
+    if(waterway(bike.mesh.position.x,bike.mesh.position.z)&&bike.mesh.position.y<-.72){
+      bike.mesh.position.copy(old);bike.speed=0;
+    }
     if(blocked||bike.mesh.position.distanceTo(old)<Math.abs(bike.speed)*dt*.27)bike.speed*=-.15;
     bike.mesh.position.y=getTerrainHeight(bike.mesh.position.x,bike.mesh.position.z);
     bike.mesh.rotation.set(-slope * 0.55, bike.yaw, bike.lean);
@@ -703,6 +797,38 @@ function updatePhysicsAndMovement(dt, nowSec) {
     return;
   }
 
+  const pos=player.mesh.position;
+  const waterDepth=(x,z)=>waterway(x,z)?-.5-field.sample(x,z):0;
+  const inWater=waterDepth(pos.x,pos.z)>(player.swimming?.61:1.02);
+  if(inWater&&(player.swimming||pos.y< -1.12)&&!player.carriedItem){
+    player.swimming=true;player.verticalVel=0;player.grounded=false;
+    const dx=Number(!!keys.d)-Number(!!keys.a),dz=Number(!!keys.w)-Number(!!keys.s);
+    const moving=dx||dz;
+    if(moving){
+      const speed=keys.shift?2.56:1.62;
+      // Camera right and forward in the XZ plane
+      const dir=new THREE.Vector3(Math.cos(player.camYaw)*dx-Math.sin(player.camYaw)*dz,0,-Math.sin(player.camYaw)*dx-Math.cos(player.camYaw)*dz).normalize();
+      const angle=Math.atan2(dir.x,dir.z)-player.mesh.rotation.y;
+      player.mesh.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-dt*9));
+      const old=pos.clone();pos.addScaledVector(dir,dt*speed);
+      pos.x=THREE.MathUtils.clamp(pos.x,-49998,49998);
+      pos.z=THREE.MathUtils.clamp(pos.z,-49998,49998);
+      resolveSolidCollisions(pos,.36,world);
+      if(Math.abs(pos.x+46)<2.03&&pos.z>30.65&&pos.z<58.36)pos.copy(old);
+    }
+    const depth=waterDepth(pos.x,pos.z);
+    player.dive=THREE.MathUtils.clamp((player.dive||0)+dt*1.86*((keys.c?1:0)-(keys[' ']?1:0)),0,Math.max(0,depth-.95));
+    pos.y=-1.58-player.dive+.047*Math.sin(nowSec*3.1);
+    if(depth<.63){
+      player.swimming=false;player.dive=0;player.grounded=true;
+      pos.y=getTerrainHeight(pos.x,pos.z);
+    }
+    player.stroke=(player.stroke||0)+dt*(moving?4.48:1.67);
+    player.rig.animateSwim(player.stroke);
+    player.physBody.position.set(pos.x,pos.y+.89,pos.z);
+    return;
+  }
+  player.swimming=false;player.dive=0;
   const fwd = (keys['w'] ? 1 : 0) - (keys['s'] ? 1 : 0);
   const right = (keys['d'] ? 1 : 0) - (keys['a'] ? 1 : 0);
 
@@ -724,6 +850,7 @@ function updatePhysicsAndMovement(dt, nowSec) {
 
     const before=player.mesh.position.clone();
     sweep(player.mesh.position,moveVec.x*moveSpeed*dt,moveVec.z*moveSpeed*dt,player,getTerrainHeight,(p,r)=>resolveSolidCollisions(p,r,world));
+    if(player.carriedItem&&waterDepth(pos.x,pos.z)>1&&getTerrainHeight(pos.x,pos.z)<-.65){pos.copy(before);player.grounded=true;}
     const delta=Math.atan2(moveVec.x,moveVec.z)-player.mesh.rotation.y;
     player.mesh.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*15));
     player.walkCycle+=before.distanceTo(player.mesh.position)*(sprinting?2.13:3.98);
@@ -772,9 +899,28 @@ function updatePhysicsAndMovement(dt, nowSec) {
 }
 
 function updateCamera(dt=.016) {
+  const pan=Number(!!keys.arrowleft)-Number(!!keys.arrowright);
+  const tilt=Number(!!keys.arrowdown)-Number(!!keys.arrowup);
+  if(pan||tilt){
+    lastLook=performance.now();player.camYaw+=pan*1.64*dt;
+    player.camPitch=THREE.MathUtils.clamp(player.camPitch+tilt*1.28*dt,-1.569,1.569);
+  }
+  if(skyView){
+    if(spinning)player.camYaw+=dt*.53;
+    const base=train.s.active?train.engine.position:player.mesh.position;
+    camera.position.copy(base);camera.position.y+=train.s.active?5:player.swimming?1.47:1.62;
+    player.mesh.visible=false;
+    camera.rotation.set(-player.camPitch,player.camYaw,0,'YXZ');
+    camera.fov=THREE.MathUtils.damp(camera.fov,84,6,dt);camera.updateProjectionMatrix();return;
+  }
+  if(!train.s.active&&rocket.cameraMode==='normal')player.mesh.visible=!player.isFirstPerson&&!player.isStargazing&&player.camPitch>=-.56;
+  if(train.s.active){trainYaw+=pan*dt*1.54;trainPitch=THREE.MathUtils.clamp(trainPitch+tilt*dt,-.24,.63);}
+  if(spinning){
+    if(train.s.active)trainYaw+=dt*.53;else player.camYaw+=dt*.53;
+  }
   if(train.s.active){train.view(camera,performance.now()*.001,trainYaw,trainPitch);return;}
   const vehicle=player.onBike?player.bike:player.onBoat?world.playableBoat:null;
-  if (vehicle && !isPointerDragging && performance.now()-lastLook>1250 && !player.isStargazing) {
+  if (vehicle && !skyView && !spinning && !isPointerDragging && performance.now()-lastLook>1250 && !player.isStargazing) {
     const diff=vehicle.yaw + Math.PI - player.camYaw;
     player.camYaw += Math.atan2(Math.sin(diff),Math.cos(diff))*(1-Math.exp(-dt*5));
     player.camPitch=THREE.MathUtils.damp(player.camPitch,player.isFirstPerson?.025:.115,4,dt);
@@ -812,12 +958,12 @@ function updateCamera(dt=.016) {
   }
 
   // Real-Life First-Person Eyes View ([V])
-  if (player.isFirstPerson) {
+  if (player.isFirstPerson||player.camPitch<-.56) {
     const basePos = (player.onBoat && world.playableBoat) ? world.playableBoat.mesh.position : (player.onBike ? player.bike.mesh.position : player.mesh.position);
     const bob = !player.onBike && !player.onBoat && (keys['w'] || keys['s'] || keys['a'] || keys['d'])
       ? Math.sin(player.walkCycle * 2) * 0.035
       : 0;
-    const eyeHeight = player.onBoat ? 1.45 : (player.onBike ? 1.48 : 1.56 + bob);
+    const eyeHeight = player.swimming?1.31:player.onBoat ? 1.45 : (player.onBike ? 1.48 : 1.56 + bob);
     const eye = new THREE.Vector3(basePos.x, basePos.y + eyeHeight, basePos.z);
     camera.position.copy(eye);
     const lookTarget = eye.clone().add(new THREE.Vector3(
@@ -832,11 +978,12 @@ function updateCamera(dt=.016) {
   const target = ((player.onBoat && world.playableBoat) ? world.playableBoat.mesh : (player.onBike ? player.bike.mesh : player.mesh))
     .position
     .clone()
-    .add(new THREE.Vector3(0, 1.55, 0));
-  let dist = player.onBoat ? 7.4 : (player.onBike ? 5.1 : 3.8);
-  // Keep the camera inside the cottage as the player crosses the threshold.
-  for(let d=.35;d<dist && Math.abs(target.x-6)<12 && Math.abs(target.z+23)<13;d+=.14){
-    const probe = new THREE.Vector3(target.x+Math.sin(player.camYaw)*d,0,target.z+Math.cos(player.camYaw)*d);
+    .add(new THREE.Vector3(0,player.swimming?.94:1.55,0));
+  let dist = player.swimming?2.65:player.onBoat ? 7.4 : (player.onBike ? 5.1 : 4.32);
+  // Sweep the full camera boom against rotated buildings and terrain.
+  for(let d=.35;d<dist;d+=.18){
+    const probe = new THREE.Vector3(target.x+Math.sin(player.camYaw)*Math.cos(player.camPitch)*d,target.y+Math.sin(player.camPitch)*d,target.z+Math.cos(player.camYaw)*Math.cos(player.camPitch)*d);
+    if(probe.y<field.sample(probe.x,probe.z)+.12){dist=Math.max(.32,d-.18);break;}
     const original=probe.clone();
     resolveSolidCollisions(probe,.12,world);
     if (probe.distanceToSquared(original)>.00001) { dist=Math.max(.32,d-.18); break; }
@@ -847,7 +994,9 @@ function updateCamera(dt=.016) {
     target.z + Math.cos(player.camYaw) * Math.cos(player.camPitch) * dist
   );
   if(!player.onBike&&!player.onBoat&&(keys.w||keys.s||keys.a||keys.d))camera.position.y+=Math.sin(2*player.walkCycle)*.017;
-  camera.position.y=Math.max(camera.position.y,getTerrainHeight(camera.position.x,camera.position.z)+.24);
+    const floor=player.swimming?field.sample:getTerrainHeight;
+  camera.position.y=Math.max(camera.position.y,floor(camera.position.x,camera.position.z)+.24);
+  if(player.swimming&&player.dive>.47)camera.position.y=Math.max(field.sample(camera.position.x,camera.position.z)+.25,Math.min(-.61,camera.position.y));
   camera.lookAt(target);
 }
 
@@ -885,10 +1034,16 @@ function tickFrame(now) {
     if (world.windmillBlades) world.windmillBlades.rotation.z += dt * 0.55;
     updatePhysicsAndMovement(dt, nowSec);
     updateNPCsAndCollisions(dt, nowSec, world, player, state, ui.showToast);
+    if(!train.s.active&&!player.onBoat){
+      const p=player.onBike?player.bike.mesh.position:player.mesh.position;
+      resolveSolidCollisions(p,player.onBike?.65:.36,world);
+      if(!player.swimming&&(player.grounded||player.onBike))p.y=getTerrainHeight(p.x,p.z);
+    }
+    sound(dt,nowSec,player,world,state,keys,ui.isModalOpen());
     rocket.update(dt);
     updateCamera(dt);
     if(train.s.active){draw(nowSec);return;}
-    ui.updateHud();
+    if(!hudHidden&&now-lastHud>=50){ui.updateHud();lastHud=now;}
 
     const focused = player.mesh.position.distanceTo(train.engine.position)<9&&!player.onBike&&!ui.isModalOpen()?{prompt:'[E]  Drive locomotive'}:!ui.isModalOpen() && !player.onBike && !player.onBoat ? getFocusedInteractable() : null;
     const promptEl = document.getElementById('hud-prompt');
@@ -899,6 +1054,9 @@ function tickFrame(now) {
       promptEl.classList.remove('hidden');
     } else if (player.onBike) {
       promptEl.textContent = '[E] Dismount Bicycle | [L] Headlight | [V] Eyes View';
+      promptEl.classList.remove('hidden');
+    } else if(player.swimming){
+      promptEl.textContent='Swim  ·  C dive  /  Space surface  /  V view  ·  '+player.dive.toFixed(1)+' m';
       promptEl.classList.remove('hidden');
     } else if (focused) {
       promptEl.textContent = focused.prompt;
