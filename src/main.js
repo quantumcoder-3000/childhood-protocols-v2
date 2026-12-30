@@ -142,7 +142,7 @@ function draw(t,initial=false){
   frames++;
   if(t-lastStats>.55){
     const ms=1000*(t-lastStats)/frames;
-    if(!stats.hidden)stats.textContent=(1000/ms).toFixed(0)+' fps · '+ms.toFixed(1)+' ms · '+renderer.info.render.calls+' calls · '+Math.round(renderer.info.render.triangles/1000)+'k triangles · '+(train.s.active?'Chainage '+train.s.distance.toFixed(1)+' m':probe.update());
+    if(!stats.hidden)stats.textContent=(1000/ms).toFixed(0)+(fallback?' updates/s · ':' fps · ')+ms.toFixed(1)+' ms · '+renderer.info.render.calls+' calls · '+Math.round(renderer.info.render.triangles/1000)+'k triangles · '+(train.s.active?'Chainage '+train.s.distance.toFixed(1)+' m':probe.update());
     lastStats=t;frames=0;
   }
 }
@@ -291,7 +291,7 @@ export async function start(saved,driveFirst=false) {
   document.getElementById('start-overlay').classList.add('hidden');
   ui.hudEl.classList.remove('hidden');
   gameStarted = true;
-  lastTime=performance.now();lastStats=lastTime*.001;frames=0;
+  lastPaint=lastTime=performance.now();lastStats=lastTime*.001;frames=0;
   requestAnimationFrame(animate);
 }
 
@@ -852,8 +852,26 @@ function updateCamera(dt=.016) {
 }
 
 let lastTime = performance.now();
-function animate(now) {
+// Some embedded views deliver very sparse animation callbacks while visible.
+// Use one bounded fallback loop only during a stall. Never advance hidden tabs.
+let lastPaint=0, fallback=false;
+function animate() {
   requestAnimationFrame(animate);
+  const now=performance.now();
+  // One isolated callback should not stop the timer for another 180 ms.
+  if(now-lastPaint<100)fallback=false;
+  lastPaint=now;
+  if(!fallback)tickFrame(now);
+}
+setInterval(()=>{
+  if(!gameStarted||document.hidden||settings.open)return;
+  const now=performance.now();
+  if((fallback||now-lastPaint>180)&&now-lastTime>=27){
+    fallback=true;
+    tickFrame(now);
+  }
+},33);
+function tickFrame(now) {
   const dt = THREE.MathUtils.clamp((now-lastTime)*.001,0,.05);
   const nowSec = now * 0.001;
   lastTime = now;

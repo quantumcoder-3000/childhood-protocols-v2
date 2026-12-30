@@ -22,7 +22,7 @@ export function walk(player, world, velocity, seconds) {
 }
 ```
 
-Press F3 on foot. The green wireframe shows the body, the orange ring shows the support plane and the yellow arrow shows its normal. Walk through (6, −17) towards the house and cross x=0 from z=115 to 216 and back. The grounded gap should stay close to 0. The mounted rider has a deliberate vertical offset. [The regression tests](tests/world.mjs) also exercise a 25 cm step, 90 cm ledge, steep slope and known triangle interiors.
+Press F3 on foot. If an embedded browser pauses animation callbacks for over 180 ms while the game remains visible, a 33 ms timer keeps the game responsive. F3 labels these ticks as updates/s because the browser controls how often frames reach the screen. Normal animation callbacks take over when they resume. The green wireframe shows the body, the orange ring shows the support plane and the yellow arrow shows its normal. Walk through (6, −17) towards the house and cross x=0 from z=115 to 216 and back. The grounded gap should stay close to 0. The mounted rider has a deliberate vertical offset. [The regression tests](tests/world.mjs) also exercise a 25 cm step, 90 cm ledge, steep slope and known triangle interiors.
 
 ## 2. Place vegetation
 
