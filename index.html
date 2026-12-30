@@ -23,16 +23,17 @@
       <h1>CHILDHOOD<br>PROTOCOLS <em>II</em></h1>
       <nav>
         <button id="btn-start-game"><svg viewBox="0 0 20 20" width="19" height="19" fill="currentColor"><path d="M4 2l13 8-13 8z"/></svg><span id="playlabel">Play story</span></button>
+        <button id="drive"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M12 4v7M8 15h2m4 0h2M9 18l-4 4m10-4 4 4M8 21h8"/></svg>Drive train</button>
         <button id="settings"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 7h5m5 0h10M2 17h10m5 0h5"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>Options</button>
       </nav>
       <div id="loading" role="status"></div>
     </main>
-    <footer><span id="chapter">CHAPTER 01 &nbsp; / &nbsp; MOUNTAIN LAKE &amp; BICYCLE</span><span>V 2.0</span></footer>
+    <footer><span id="chapter">CHAPTER 01 &nbsp; / &nbsp; MOUNTAIN LAKE &amp; BICYCLE</span><span>V 2.1</span></footer>
   </section>
   <dialog id="options">
     <form method="dialog"><button aria-label="Close">x</button></form>
     <h2>Options</h2>
-    <label>Graphics <select id="quality"><option value="lite">Performance</option><option selected value="balanced">Balanced</option><option value="high">Cinematic</option></select></label>
+    <label>Graphics <select id="quality"><option selected value="lite">Performance</option><option value="balanced">Balanced</option><option value="high">Cinematic</option></select></label>
     <label>Weather <select id="weather"><option value="clear">Clear</option><option value="rain">Mountain rain</option></select></label>
     <h3>Controls</h3>
     <div class="bindings">
@@ -40,10 +41,11 @@
       <b>E</b> Interact, board or dismount <b>Shift / Space</b> Sprint / Jump
       <b>M / B</b> Map / Notebook <b>V / H</b> View / Hide HUD
       <b>F / L</b> Carry / Headlight <b>T / N</b> Stargaze / Time of day
-      <b>Esc</b> Pause or return
+      <b>R</b> Enter or leave train <b>F3</b> Ground and frame diagnostics <b>Esc</b> Pause or return
     </div>
     <button id="resume">Back</button><button id="restart" hidden>Restart story</button>
   </dialog>
+  <output id="train-panel" hidden></output><output id="devstats" hidden></output>
   <!-- Minimalist Diegetic HUD -->
   <div id="hud" class="hidden"><div id="bearing"></div>
     <div class="hud-top-left">

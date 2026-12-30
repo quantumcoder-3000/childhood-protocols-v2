@@ -9,40 +9,7 @@ function loadPolyHaven(path, rx = 1, ry = 1, isColor = true) {
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(rx, ry);
   if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 16;
-  return tex;
-}
-
-function loadAlphaKeyedBush(path) {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 384;
-  const ctx = c.getContext('2d');
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.onload = () => {
-    ctx.drawImage(img, 0, 0, c.width, c.height);
-    const imgData = ctx.getImageData(0, 0, c.width, c.height);
-    const d = imgData.data;
-    for (let i = 0; i < d.length; i += 4) {
-      const r = d[i], g = d[i + 1], b = d[i + 2];
-      const maxC = Math.max(r, g, b);
-      const greenExcess = g - Math.max(r, b);
-      // Key out dark background (#141414) while preserving lush green leaves & stems
-      if (maxC < 26 || (maxC < 42 && greenExcess < 6)) {
-        d[i + 3] = 0;
-      } else if (maxC < 56 && greenExcess < 10) {
-        d[i + 3] = Math.floor(((maxC - 26) / 30) * 255);
-      }
-    }
-    ctx.putImageData(imgData, 0, 0);
-    tex.needsUpdate = true;
-  };
-  img.src = path;
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -88,13 +55,8 @@ export function getTextures() {
   cache.grassTerrain = loadPolyHaven('/textures/grass_diff.jpg', 44, 44, true);
   cache.grassTerrainNormal = loadPolyHaven('/textures/grass_nor.jpg', 44, 44, false);
 
-  // Outer 12km terrain repeat
-  cache.grassTerrainFar = loadPolyHaven('/textures/grass_diff.jpg', 280, 280, true);
-  cache.grassTerrainFarNormal = loadPolyHaven('/textures/grass_nor.jpg', 280, 280, false);
-
-  // Realistic Bush Cutout from user screenshot (/textures/bush_cutout.png)
-  cache.bushCutout = loadAlphaKeyedBush('/textures/bush_cutout.png');
-
+  cache.metal=loadPolyHaven('/textures/metal_diff.jpg',1,1,true);
+  cache.metalN=loadPolyHaven('/textures/metal_nor.jpg',1,1,false);
   // 3D CRT Monitor Windows XP Prototype Wallpaper Texture
   cache.xpScreen = makeCanvas(512, 384, (ctx, w, h) => {
     // Bliss sky
@@ -138,39 +100,6 @@ export function getTextures() {
   }, 1, 1);
 
   // --- Procedural Complementary PBR Maps ---
-  cache.stucco = makeCanvas(512, 512, (ctx, w, h) => {
-    ctx.fillStyle = '#ded4c2';
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 1100; i++) {
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(110,92,68,0.08)' : 'rgba(255,250,240,0.12)';
-      ctx.beginPath();
-      ctx.arc(Math.random() * w, Math.random() * h, 4 + Math.random() * 14, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    const grad = ctx.createLinearGradient(0, h * 0.72, 0, h);
-    grad.addColorStop(0, 'rgba(65, 52, 34, 0)');
-    grad.addColorStop(1, 'rgba(65, 52, 34, 0.35)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, h * 0.72, w, h * 0.28);
-  }, 1, 1);
-
-  cache.pineNeedles = makeCanvas(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#1f4019';
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 2600; i++) {
-      const x = Math.random() * w;
-      const y = Math.random() * h;
-      const l = 6 + Math.random() * 11;
-      const ang = (Math.random() - 0.5) * 1.4;
-      ctx.strokeStyle = i % 3 === 0 ? '#2e5c22' : i % 3 === 1 ? '#173312' : '#40702b';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + Math.cos(ang) * l, y + Math.sin(ang) * l);
-      ctx.stroke();
-    }
-  }, 2, 2);
-
   cache.moon = makeCanvas(512, 256, (ctx, w, h) => {
     ctx.fillStyle = '#d6d4ce';
     ctx.fillRect(0, 0, w, h);

@@ -675,3 +675,13 @@ html, body {
  .prompt-pill{bottom:16vh;font-size:13px;padding:9px 12px}
  #hud-inspiration{display:none}
 }
+
+#start-overlay h1{font-weight:400;letter-spacing:.008em}
+#start-overlay nav{gap:10px;flex-wrap:wrap}
+#start-overlay #drive{background:#080f14ac;border:1px solid #fff4}
+#start-overlay #drive:hover{background:#3e454b}
+#train-panel,#devstats{position:fixed;white-space:pre-line;color:#ffefdc;background:#071013db;padding:14px 20px;line-height:1.8;z-index:15;pointer-events:none;border-left:3px solid #ff8944;font:600 14px/1.85 'Segoe UI',sans-serif}
+#train-panel{width:max-content;max-width:94vw;left:50%;transform:translateX(-50%);bottom:4vh;text-align:center}
+#devstats{top:1vh;right:1vw;font:12px monospace;max-width:90vw}
+.driving #hud{display:none}
+@media(max-width:690px){#start-overlay #drive,#start-overlay #settings{padding:12px;font-size:14px}}

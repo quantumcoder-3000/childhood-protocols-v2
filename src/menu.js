@@ -35,23 +35,27 @@ for (const id of ['quality','weather']) {
 window.addEventListener('keydown', e => {
   if (e.key === 'Enter' && !playing && !dialog.open && e.target === document.body) button.click();
 });
-button.onclick = async () => {
+$('drive').onclick = () => launch(true);
+button.onclick = () => launch(false);
+async function launch(drive) {
   if (button.disabled) return;
-  button.disabled = true;
+  button.disabled = $('drive').disabled = true;
   $('playlabel').textContent = 'Loading…';
   $('loading').textContent = 'Preparing the valley…';
   try {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const {loadPeople}=await import('./characters.js');
+    await loadPeople();
     const { start } = await import('./main.js');
-    await start(saved);
+    await start(saved,drive);
     playing = true;
     $('resume').textContent = 'Resume';
     $('restart').hidden = false;
   } catch (err) {
     console.error(err);
-    $('loading').textContent = 'Could not start 3D graphics. Enable WebGL 2 and hardware acceleration, then reload.';
+    $('loading').textContent = 'Could not start the game. '+err.message+' • Reload to try again.';
     $('playlabel').textContent = 'Reload';
-    button.disabled = false;
+    button.disabled = $('drive').disabled = false;
     button.onclick = () => location.reload();
   }
 };

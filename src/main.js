@@ -1,3 +1,5 @@
+import { sweep, debugProbe } from './land.js';
+import { valleyAir } from './rendering.js';
 import { weatherSystem } from './environment.js';
 import { checkpoint, restore } from './save.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
@@ -30,8 +32,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.03;
 
 const scene = new THREE.Scene();
-// 35mm Cinema Lens feel (44° vertical FOV, 9200m far clip for 12km mountain ranges)
-const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.08, 9200);
+// 35mm Cinema Lens feel (44° vertical FOV, 16500m far clip for 12km mountain ranges)
+const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.11, 16500);
 
 new RGBELoader().load('/hdri/grasslands_sunset_1k.hdr', map => {
   map.mapping = THREE.EquirectangularReflectionMapping;
@@ -39,6 +41,7 @@ new RGBELoader().load('/hdri/grasslands_sunset_1k.hdr', map => {
 });
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
+const air=valleyAir(composer,camera,quality);
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
   0.08,
@@ -94,6 +97,55 @@ const rocket = createRocketAndTelemetry(scene, renderer, world, state);
 const ui = createUI(state, world, player, rocket);
 
 const keys = {};
+const train=world.train;
+const probe=debugProbe(scene,player,getTerrainHeight);
+const stats=document.getElementById('devstats');
+let shadowFrame=0,lastStats=0, frames=0,trainYaw=0,trainPitch=0;
+renderer.info.autoReset=false;
+function drive(){
+  if(player.onBoat||player.onBike||player.carriedItem||player.isStargazing||rocket.cameraMode!=='normal'){
+    ui.showToast('Return to walking mode first.');return;
+  }
+  if(train.s.active){
+    if(Math.abs(train.s.speed)>.25){ui.showToast('Hold Space to stop before leaving.');return;}
+    const out=train.leave();
+    if(!out){ui.showToast("Move beyond the water before leaving.");return;}
+    player.mesh.position.set(out.x,getTerrainHeight(out.x,out.z),out.z);
+    player.mesh.visible=!player.isFirstPerson;
+    player.camYaw=Math.PI;player.camPitch=.11;
+    player.grounded=true;player.verticalVel=0;
+  }else{
+    save();
+    train.enter();trainYaw=trainPitch=0;player.mesh.visible=false;
+  }
+  document.body.classList.toggle('driving',train.s.active);
+  release();
+}
+function stream(t,initial=false){
+  world.relief(camera);
+  world.forest(camera,t,quality.value,initial);world.grass(camera,quality.value);
+  world.dome.position.copy(camera.position);
+  world.skyGroup.position.copy(camera.position);
+  for(const {base,kit} of world.facades){
+    const d=camera.position.distanceTo(base.position);base.visible=d<510;kit.visible=d<(quality.value==="lite"?46:92);
+  }
+  for(const npc of world.npcs)npc.rig.root.visible=npc.pos.distanceToSquared(camera.position)<122**2;
+  air(world.skyUniforms,t);
+}
+function draw(t,initial=false){
+  stream(t,initial);
+  renderer.info.reset();
+  // Limit caster passes on Balanced, especially while stationary.
+  renderer.shadowMap.autoUpdate=false;
+  if(initial||quality.value==='high'||shadowFrame++%2===0)renderer.shadowMap.needsUpdate=true;
+  composer.render();
+  frames++;
+  if(t-lastStats>.55){
+    const ms=1000*(t-lastStats)/frames;
+    if(!stats.hidden)stats.textContent=(1000/ms).toFixed(0)+' fps · '+ms.toFixed(1)+' ms · '+renderer.info.render.calls+' calls · '+Math.round(renderer.info.render.triangles/1000)+'k triangles · '+(train.s.active?'Chainage '+train.s.distance.toFixed(1)+' m':probe.update());
+    lastStats=t;frames=0;
+  }
+}
 let gameStarted = false;
 let isPointerDragging = false;
 
@@ -104,9 +156,9 @@ const release = () => {
   for (const k of Object.keys(keys)) keys[k]=false;
   isPointerDragging=false;
 };
-window.addEventListener('blur', release);
+window.addEventListener('blur', ()=>{release();train.mute();});
 settings.addEventListener('close', release);
-function save() { if (gameStarted) checkpoint(state,player,world); }
+function save() { if (gameStarted && !train.s.active) checkpoint(state,player,world); }
 window.addEventListener('pagehide', save);
 state.onChange(event => {
   if (['quest','inventory'].includes(event)) queueMicrotask(save);
@@ -128,6 +180,7 @@ function toggleDayNight() {
 }
 
 function toggleCameraPerspective() {
+  if(train.s.active){train.key("v",ui.showToast);return;}
   player.isFirstPerson = !player.isFirstPerson;
   player.mesh.visible = !player.isFirstPerson;
   const btn = document.getElementById('btn-toggle-view');
@@ -153,6 +206,7 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     release();
     save();
+    train.mute();
     settings.showModal();
     return;
   }
@@ -164,6 +218,15 @@ window.addEventListener('keydown', (e) => {
   }
   if (ui.isModalOpen()) return;
 
+  if (k==='f3'){e.preventDefault();probe.g.visible=!probe.g.visible;stats.hidden=!probe.g.visible;return;}
+  if(k==='r'){drive();return;}
+  if(train.s.active){
+    if(k==='e')drive();
+    else if(k==='n')toggleDayNight();
+    else if(k==='h')toggleHudVisibility();
+    else {if(k===' ')e.preventDefault();train.key(k,ui.showToast);}
+    return;
+  }
   if (k === 'h') toggleHudVisibility();
   if (k === 'b') ui.openNotebookModal();
   if (k === 'm') ui.openMapModal();
@@ -199,6 +262,10 @@ window.addEventListener('mouseup', () => { isPointerDragging = false; });
 window.addEventListener('mousemove', (e) => {
   if (!gameStarted || ui.isModalOpen()) return;
   if (document.pointerLockElement === canvas || isPointerDragging) {
+    if(train.s.active){
+      trainYaw-=e.movementX*.004;
+      trainPitch=THREE.MathUtils.clamp(trainPitch+e.movementY*.003,-.24,.63);return;
+    }
     lastLook = performance.now();
     player.camYaw -= e.movementX * 0.0035;
     player.camPitch = THREE.MathUtils.clamp(
@@ -209,18 +276,22 @@ window.addEventListener('mousemove', (e) => {
   }
 });
 
-export async function start(saved) {
+export async function start(saved,driveFirst=false) {
   restore(saved,state,player,world);
   await ready;
   loading.textContent='Warming up graphics…';
   updateAtmosphere(0);
+  if(driveFirst){
+    player.onBike=player.onBoat=false;
+    drive();
+  }
   weather(1,camera,world.skyUniforms.sunGlow.value);
   updateCamera();
-  composer.render();
+  draw(0,true);
   document.getElementById('start-overlay').classList.add('hidden');
   ui.hudEl.classList.remove('hidden');
   gameStarted = true;
-  lastTime=performance.now();
+  lastTime=performance.now();lastStats=lastTime*.001;frames=0;
   requestAnimationFrame(animate);
 }
 
@@ -299,6 +370,7 @@ function findNearestDryLanding(x, z) {
 }
 
 function handleInteract() {
+  if(!player.onBike&&!player.onBoat&&player.mesh.position.distanceTo(train.engine.position)<9){drive();return;}
   if (player.onBoat && world.playableBoat) {
     // Allow inspecting Lake Signal Buoy or Watchtower Crate right from the boat!
     const boatPos = world.playableBoat.mesh.position;
@@ -455,7 +527,7 @@ function updateAtmosphere(nowSec) {
 
   // Tighten directional shadow frustum around protagonist for crisp contact shadows
   const lightSource = sunY >= 0 ? sunVec : moonVec;
-  const focusPos = player.onBike ? player.bike.mesh.position : player.mesh.position;
+  const focusPos = train.s.active?train.engine.position:player.onBike ? player.bike.mesh.position : player.mesh.position;
   const lightDir = lightSource.clone().normalize();
   world.sunMoonLight.position.copy(focusPos).addScaledVector(lightDir, 120);
   world.sunMoonLight.target.position.copy(focusPos);
@@ -467,6 +539,7 @@ function updateAtmosphere(nowSec) {
     new THREE.Color(0xfff2d6).lerp(new THREE.Color(0xffa157), sunsetFactor),
     dayFactor
   );
+  renderer.toneMappingExposure=THREE.MathUtils.damp(renderer.toneMappingExposure,THREE.MathUtils.clamp(1.36-dayFactor*.34+world.skyUniforms.rain.value*.09,.95,1.45),2,.016);
   world.hemiLight.intensity = THREE.MathUtils.lerp(0.32, 0.92, dayFactor);
 
   // Coastal Teal-and-Orange Sky & Humid Golden Volumetric Haze
@@ -485,7 +558,7 @@ function updateAtmosphere(nowSec) {
   world.skyUniforms.cloudTint.value.lerpColors(new THREE.Color(0x2d3b54), new THREE.Color(0xffffff), Math.max(dayFactor, sunsetFactor * 0.7));
 
   scene.fog.color.lerpColors(new THREE.Color(0x050c18), new THREE.Color(0x344e58), dayFactor);
-  scene.fog.density = THREE.MathUtils.lerp(0.00074, 0.0011, sunsetFactor); // Ultra-clear long-range visibility!
+  scene.fog.density = THREE.MathUtils.lerp(0.000088, 0.000125, sunsetFactor); // Ultra-clear long-range visibility!
   world.cloudMat.color.lerpColors(new THREE.Color(0x1b2538), new THREE.Color(0xf6f8fc), Math.max(dayFactor, sunsetFactor * 0.7));
 
   const starOpacity = THREE.MathUtils.clamp(1 - dayFactor * 1.6, 0, 1);
@@ -521,6 +594,9 @@ function updateAtmosphere(nowSec) {
 }
 
 function updatePhysicsAndMovement(dt, nowSec) {
+  train.focus.copy(player.mesh.position);
+  train.update(dt,nowSec,keys,ui.isModalOpen());
+  if(train.s.active)return;
   // Step Cannon-ES Rigid-Body World
   physWorld.step(1 / 60, dt, 3);
   for (const pp of world.physicsProps) {
@@ -551,18 +627,11 @@ function updatePhysicsAndMovement(dt, nowSec) {
       bike.yaw += steer * 2.1 * dt * Math.sign(bike.speed);
     }
     bike.lean = THREE.MathUtils.lerp(bike.lean, steer * 0.26 * Math.min(1, Math.abs(bike.speed) / 8), dt * 6);
-    bike.mesh.position.x += Math.sin(bike.yaw) * bike.speed * dt;
-    bike.mesh.position.z += Math.cos(bike.yaw) * bike.speed * dt;
-
-    // Solid obstacle collision for Bicycle (prevents riding through buildings, trees, poles, cars!)
-    const preBikeX = bike.mesh.position.x;
-    const preBikeZ = bike.mesh.position.z;
-    resolveSolidCollisions(bike.mesh.position, 0.65, world);
-    if (Math.hypot(bike.mesh.position.x - preBikeX, bike.mesh.position.z - preBikeZ) > 0.02) {
-      bike.speed *= -0.25; // Physical rebound on collision!
-    }
-
-    bike.mesh.position.y = getTerrainHeight(bike.mesh.position.x, bike.mesh.position.z);
+    const old=bike.mesh.position.clone();
+    const blocked=sweep(bike.mesh.position,Math.sin(bike.yaw)*bike.speed*dt,Math.cos(bike.yaw)*bike.speed*dt,
+      {grounded:true},getTerrainHeight,(p,r)=>resolveSolidCollisions(p,r,world),.65);
+    if(blocked||bike.mesh.position.distanceTo(old)<Math.abs(bike.speed)*dt*.27)bike.speed*=-.15;
+    bike.mesh.position.y=getTerrainHeight(bike.mesh.position.x,bike.mesh.position.z);
     bike.mesh.rotation.set(-slope * 0.55, bike.yaw, bike.lean);
     bike.frontWheel.rotation.x += bike.speed * dt * 2.4;
     bike.rearWheel.rotation.x += bike.speed * dt * 2.4;
@@ -642,7 +711,7 @@ function updatePhysicsAndMovement(dt, nowSec) {
     ? Math.max(0, player.stamina - 22 * dt)
     : Math.min(100, player.stamina + 16 * dt);
 
-  let moveSpeed = sprinting ? 10.8 : 5.8;
+  let moveSpeed = sprinting ? 5.85 : 2.24;
   if (player.carriedItem && player.carriedItem.heavy) moveSpeed *= 0.62;
 
   if (fwd !== 0 || right !== 0) {
@@ -653,9 +722,11 @@ function updatePhysicsAndMovement(dt, nowSec) {
       .addScaledVector(camRight, right)
       .normalize();
 
-    player.mesh.position.addScaledVector(moveVec, moveSpeed * dt);
-    player.mesh.rotation.y = Math.atan2(moveVec.x, moveVec.z);
-    player.walkCycle += dt * moveSpeed * 1.9;
+    const before=player.mesh.position.clone();
+    sweep(player.mesh.position,moveVec.x*moveSpeed*dt,moveVec.z*moveSpeed*dt,player,getTerrainHeight,(p,r)=>resolveSolidCollisions(p,r,world));
+    const delta=Math.atan2(moveVec.x,moveVec.z)-player.mesh.rotation.y;
+    player.mesh.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*15));
+    player.walkCycle+=before.distanceTo(player.mesh.position)*(sprinting?2.13:3.98);
     if (!player.grounded) {
       player.rig.animateJump(player.verticalVel);
     } else if (player.carriedItem) {
@@ -676,7 +747,7 @@ function updatePhysicsAndMovement(dt, nowSec) {
   }
 
   // Solid obstacle collisions for Player (buildings, porches, tree trunks, poles, containers, benches)
-  resolveSolidCollisions(player.mesh.position, 0.42, world);
+  resolveSolidCollisions(player.mesh.position, .36, world);
 
   const groundY = getTerrainHeight(player.mesh.position.x, player.mesh.position.z);
   if (!player.grounded) {
@@ -701,6 +772,7 @@ function updatePhysicsAndMovement(dt, nowSec) {
 }
 
 function updateCamera(dt=.016) {
+  if(train.s.active){train.view(camera,performance.now()*.001,trainYaw,trainPitch);return;}
   const vehicle=player.onBike?player.bike:player.onBoat?world.playableBoat:null;
   if (vehicle && !isPointerDragging && performance.now()-lastLook>1250 && !player.isStargazing) {
     const diff=vehicle.yaw + Math.PI - player.camYaw;
@@ -774,13 +846,15 @@ function updateCamera(dt=.016) {
     target.y + Math.sin(player.camPitch) * dist + 0.22,
     target.z + Math.cos(player.camYaw) * Math.cos(player.camPitch) * dist
   );
+  if(!player.onBike&&!player.onBoat&&(keys.w||keys.s||keys.a||keys.d))camera.position.y+=Math.sin(2*player.walkCycle)*.017;
+  camera.position.y=Math.max(camera.position.y,getTerrainHeight(camera.position.x,camera.position.z)+.24);
   camera.lookAt(target);
 }
 
 let lastTime = performance.now();
 function animate(now) {
   requestAnimationFrame(animate);
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  const dt = THREE.MathUtils.clamp((now-lastTime)*.001,0,.05);
   const nowSec = now * 0.001;
   lastTime = now;
 
@@ -795,9 +869,10 @@ function animate(now) {
     updateNPCsAndCollisions(dt, nowSec, world, player, state, ui.showToast);
     rocket.update(dt);
     updateCamera(dt);
+    if(train.s.active){draw(nowSec);return;}
     ui.updateHud();
 
-    const focused = !ui.isModalOpen() && !player.onBike && !player.onBoat ? getFocusedInteractable() : null;
+    const focused = player.mesh.position.distanceTo(train.engine.position)<9&&!player.onBike&&!ui.isModalOpen()?{prompt:'[E]  Drive locomotive'}:!ui.isModalOpen() && !player.onBike && !player.onBoat ? getFocusedInteractable() : null;
     const promptEl = document.getElementById('hud-prompt');
     if (player.onBoat && world.playableBoat) {
       const boatPos = world.playableBoat.mesh.position;
@@ -816,5 +891,5 @@ function animate(now) {
 
     document.getElementById('hud-carry').classList.toggle('hidden', !player.carriedItem);
   }
-  composer.render();
+  draw(nowSec);
 }

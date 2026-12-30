@@ -4,7 +4,7 @@ import { getTerrainHeight } from './world.js';
 export function createRocketAndTelemetry(scene, renderer, world, state) {
   const padX = 18;
   const padZ = -34;
-  const padY = getTerrainHeight(padX, padZ) + 0.45;
+  const padY = getTerrainHeight(padX, padZ);
 
   const rocketGroup = new THREE.Group();
   rocketGroup.position.set(padX, padY, padZ);

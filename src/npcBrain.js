@@ -85,8 +85,9 @@ export function updateNPCsAndCollisions(dt, nowSec, world, player, state, showTo
         const vz = (dz / dist) * npc.speed;
         npc.pos.x += vx * dt;
         npc.pos.z += vz * dt;
-        npc.rig.root.rotation.y = Math.atan2(vx, vz);
-        npc.walkPhase += dt * npc.speed * 3.1;
+        const angle=Math.atan2(vx,vz)-npc.rig.root.rotation.y;
+        npc.rig.root.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-dt*8));
+        npc.walkPhase += dt * npc.speed * 4.17;
         npc.rig.animateWalk(npc.walkPhase, 0.8);
 
         // Occasional spontaneous neighbor chat when two walking citizens cross paths

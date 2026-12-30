@@ -1,4 +1,8 @@
-import { panorama, horizon, lakeSurface, plantForest } from './environment.js';
+import { mountain, heightField } from './land.js';
+import { groundMaterial, reservoir, meadow } from './rendering.js';
+import { plantForest } from './forest.js';
+import { facade } from './buildings.js';
+import { createRailway } from './rail.js';
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { getTextures, makeSignTexture } from './textures.js';
@@ -17,7 +21,7 @@ export const LANDMARKS = [
   { id: 'watchtower', name: 'Ch.14: Riverside Stone Watchtower', x: 135, z: 168, desc: 'Sail river boat to watchtower pier for Titanium Struts' },
   { id: 'friend', name: 'Ch.15: Raju (Canal Race)', x: -4, z: 18, desc: 'Starts the timed Rocket Engine book race' },
   { id: 'canal', name: 'Ch.15: Canal Crate & Watermill', x: 45, z: 36, desc: 'Wooden crate beside the rushing canal' },
-  { id: 'railway', name: 'Ch.16: Old Steam Railway & Cryo Depot', x: -548, z: 405, desc: 'Iron river viaduct & Foreman Vikram’s depot' },
+  { id: 'railway', name: 'Ch.16: Valley Railway & Cryo Depot', x: -548, z: 405, desc: 'Iron river viaduct & Foreman Vikram’s depot' },
   { id: 'windmill', name: 'Ch.17: Sunflower Windmill Farm (Miller Hari)', x: 452, z: 312, desc: 'Spinning timber windmill, Miller Hari & Stabilizer Gyros' },
   { id: 'ruins', name: 'Scenic: Ancient Stone Temple Ruins', x: 632, z: -468, desc: 'Mossy carved stone arches overlooking the valley' },
   { id: 'relay', name: 'Ch.18: Alpine Glacier Radio Peak', x: -355, z: -765, desc: 'High snow ridge with VHF telemetry relay dish' },
@@ -31,30 +35,25 @@ export const CONSTELLATIONS = [
   { id: 'Polaris_Zenith', label: 'Polaris Zenith (Blueprint: Nozzle Bell)', blueprint: 'BP_NozzleBell', dir: new THREE.Vector3(0.08, 0.88, -0.46).normalize() },
 ];
 
-function ridgeNoise(x, z) {
-  return (
-    Math.sin(x * 0.0022) * Math.cos(z * 0.0022) * 1.0 +
-    Math.sin(x * 0.0065 + 1.3) * Math.cos(z * 0.0058 - 0.7) * 0.55 +
-    Math.abs(Math.sin(x * 0.0014 + z * 0.0017)) * 0.9
-  );
+export const field=heightField(terrain);
+export function getTerrainHeight(x,z){
+  const y=field.sample(x,z);
+  if(Math.abs(x+46)<=1.7 && z>=31 && z<=58)return Math.max(y,.32);
+  if(Math.abs(x-135)<1.6&&z>=168.5&&z<=184.5)return Math.max(y,-.01);
+  if(Math.abs(x)<5 && z>=136 && z<=194)return 2.425;
+  if(Math.abs(x-6)<5.2&&Math.abs(z+23)<4)return field.sample(6,-23)+.28;
+  if(Math.abs(x-6)<1.9&&z>=-19.2&&z<=-17.4)return field.sample(6,-23)+.26;
+  if(Math.abs(x-6)<1.6&&z>-17.4&&z<=-16.94)return field.sample(6,-23)+.13;
+  if(Math.hypot(x-72,z+58)<5.5)return field.sample(72,-58)+.045;
+  if(Math.hypot(x-18,z+34)<4.8)return field.sample(18,-34)+.28;
+  if(Math.abs(x)<3.8 && Math.abs(z-4)<51)return Math.max(y,.07);
+  if(Math.abs(z-8)<3.5 && Math.abs(x-4)<53)return Math.max(y,.06);
+  return y;
 }
-
-export function getTerrainHeight(x, z) {
-  if (Math.abs(x+46)<1.75 && z>=31 && z<=58) return .32;
-  if (Math.abs(x-135)<2.2 && z>=164 && z<=176) return .82;
-  return terrain(x,z);
-}
-
 function terrain(x,z) {
-  // Steel River Bridge deck (z = 136..194, x in [-5.5, 5.5])
-  if (Math.abs(x) < 5.5 && z >= 136 && z <= 194) {
-    return 2.4;
-  }
-  // Old Steam Railway Viaduct deck (x = -585..-525, z in [398, 412])
-  if (Math.abs(z - 405) < 6.0 && x >= -585 && x <= -525) {
-    return 3.2;
-  }
-
+  if(Math.abs(x)<6 && z>=118 && z<136)return (z-118)*2.425/18;
+  if(Math.abs(x)<6 && z>194 && z<=212)return (212-z)*2.425/18;
+  if(Math.abs(x)<6 && z>=136 && z<=194)return 2.425;
   let h = Math.sin(x * 0.014) * Math.cos(z * 0.014) * 0.85 + Math.sin(x * 0.0028) * Math.cos(z * 0.0028) * 6.5;
 
   // Flatten Village of Childhood core around (0, 0)
@@ -136,18 +135,19 @@ function terrain(x,z) {
     h -= ct * 1.6;
   }
 
-  // Massive Outer 12km Alpine & Himalayan Mountain Ranges (r > 900m -> +360m peaks!)
-  const radial = Math.hypot(x, z);
-  if (radial > 900) {
-    const mAlpha = Math.min(1, (radial - 900) / 3600);
-    const n = ridgeNoise(x, z);
-    h += mAlpha * mAlpha * (80 + n * 95);
-  }
-
-  return h;
+  if(Math.abs(x)<55&&Math.abs(z)<46&&z<30&&Math.abs(x-45)>8)h*=THREE.MathUtils.smoothstep(Math.abs(x),15,52);
+  if(Math.abs(x+46)<4&&z>24&&z<33) h=THREE.MathUtils.lerp(h,.29,THREE.MathUtils.smoothstep(z,24,31));
+  if(Math.hypot(x-18,z+34)<7)h=.01;
+  return h+mountain(x,z);
 }
 
 export function resolveSolidCollisions(pos, entR, world) {
+  if(world.treeSolids)for(const tree of world.treeSolids){
+    const dx=pos.x-tree.x,dz=pos.z-tree.z;
+    if(Math.abs(dx)>2||Math.abs(dz)>2)continue;
+    const len=Math.hypot(dx,dz),r=entR+tree.r;
+    if(len<r){pos.x+=len?dx*(r-len)/len:r;pos.z+=len?dz*(r-len)/len:0;}
+  }
   for (let i = 0; i < world.solidColliders.length; i++) {
     const c = world.solidColliders[i];
     if (c.type === 'circle') {
@@ -238,8 +238,8 @@ export function createWorld(scene, physWorld) {
   }
 
   // --- Cannon-ES Heightfield covering central Village & Lake ---
-  const hfSize = 70;
-  const hfStep = 5.0;
+  const hfSize = 128;
+  const hfStep = 500/256;
   const hfMatrix = [];
   for (let i = 0; i <= hfSize; i++) {
     const row = [];
@@ -258,7 +258,7 @@ export function createWorld(scene, physWorld) {
 
   // --- Huge 7,800m Atmospheric Sky Dome with Volumetric FBM Cumulus Clouds ---
   const skyUniforms = {
-    rangeMap: { value: panorama() },
+
     rain: { value: 0 },
     topColor: { value: new THREE.Color(0x1b5c7a) },
     horizonColor: { value: new THREE.Color(0xeea66a) },
@@ -273,7 +273,7 @@ export function createWorld(scene, physWorld) {
     depthWrite: false,
     vertexShader: `varying vec3 vWorldPos; void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWorldPos = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
     fragmentShader: `
-      ${horizon}
+      uniform float rain, sunGlow; uniform vec3 sunDir;
       uniform vec3 topColor, horizonColor, cloudTint;
       uniform float uTime;
       varying vec3 vWorldPos;
@@ -320,13 +320,13 @@ export function createWorld(scene, physWorld) {
           col = mix(col, cloudCol, density * horizonFade * 0.92);
         }
 
-        float band = 1.-smoothstep(.38,.54,d.y);
-        col = mix(col, distant(d), band * smoothstep(-.22,-.02,d.y));
+        col=mix(col,vec3(.34,.42,.47)*(.07+.93*sunGlow),rain*.75);
         gl_FragColor = vec4(col, 1.0);
       }
     `,
   });
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(7800, 32, 20), skyDomeMat));
+  world.dome=new THREE.Mesh(new THREE.SphereGeometry(14800,48,28),skyDomeMat);
+  scene.add(world.dome);
   world.skyUniforms = skyUniforms;
 
   // Sun & Cratered Moon at orbital horizon distance
@@ -360,68 +360,8 @@ export function createWorld(scene, physWorld) {
   world.hemiLight = hemiLight;
   world.sunMoonLight = sunMoonLight;
 
-  // --- Helper to build colored multi-biome terrain mesh ---
-  function buildTerrainPatch(size, segs, offsetY = 0, flattenInner = false) {
-    const geo = new THREE.PlaneGeometry(size, size, segs, segs);
-    geo.rotateX(-Math.PI / 2);
-    const pos = geo.attributes.position;
-    const cols = [];
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
-      let y = terrain(x, z) + offsetY;
-      if (flattenInner && Math.abs(x) < 265 && Math.abs(z) < 265) {
-        y -= 8; // Sink outer patch slightly under high-res inner terrain
-      }
-      pos.setY(i, y);
-
-      const onVillageDirt = (Math.abs(x) < 4.6 && z > -46 && z < 140) || (Math.abs(z - 8) < 3.6 && x > -48 && x < 55);
-      const onCountryTrail = Math.abs(z - (x * 0.72)) < 4.5 && Math.hypot(x, z) < 780;
-
-      if (y > 85) {
-        const snowMix = Math.min(1, (y - 85) / 60);
-        cols.push(THREE.MathUtils.lerp(0.42, 0.95, snowMix), THREE.MathUtils.lerp(0.41, 0.97, snowMix), THREE.MathUtils.lerp(0.40, 0.99, snowMix));
-      } else if (y > 32) {
-        const gVar = Math.sin(x * 0.04) * Math.cos(z * 0.04) * 0.05;
-        cols.push(0.36 + gVar, 0.35 + gVar, 0.32 + gVar);
-      } else if (onVillageDirt || onCountryTrail) {
-        cols.push(0.50, 0.39, 0.27);
-      } else if (y < -0.5) {
-        cols.push(0.30, 0.27, 0.21);
-      } else {
-        const patch = Math.sin(x * 0.04) * Math.cos(z * 0.04) * 0.07;
-        cols.push(0.22 + patch, 0.39 + patch, 0.16);
-      }
-    }
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-    geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(
-      geo,
-      new THREE.MeshStandardMaterial({
-        map: flattenInner ? tex.grassTerrainFar : tex.grassTerrain,
-        normalMap: flattenInner ? tex.grassTerrainFarNormal : tex.grassTerrainNormal,
-        normalScale: new THREE.Vector2(1.85, 1.85),
-        vertexColors: true,
-        roughness: 0.94,
-        metalness: 0.0,
-      })
-    );
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-  }
-
-  // 1. Razor-sharp Inner Valley Terrain (600m x 600m) + 2. Colossal 12,000m x 12,000m (100x area!) Open World
-  buildTerrainPatch(600, 260, 0, false);
-  buildTerrainPatch(12000, 220, 0, true);
-
-  // Poly Haven Cobblestone & Forest Earth Road Overlay in Village Center
-  const villageRoadMat = new THREE.MeshStandardMaterial({
-    map: tex.cobble,
-    normalMap: tex.cobbleNormal,
-    normalScale: new THREE.Vector2(1.85, 1.85),
-    roughness: 0.86,
-    color: 0xd0bea6,
-  });
+  world.relief=field.render(scene,groundMaterial(tex,skyUniforms));
+  const villageRoadMat=groundMaterial(tex,skyUniforms,true);
   const mainVillageRoad = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 102), villageRoadMat);
   mainVillageRoad.rotation.x = -Math.PI / 2;
   mainVillageRoad.position.set(0, 0.07, 4);
@@ -437,26 +377,7 @@ export function createWorld(scene, physWorld) {
   scene.add(crossVillageRoad);
 
   // --- Vast Winding River, Glacial Lake & Canal Water ---
-  const waterMat = lakeSurface(skyUniforms);
-  const riverPlane = new THREE.Mesh(new THREE.PlaneGeometry(5200, 54, 240, 1), waterMat);
-  const banks=riverPlane.geometry.attributes.position;
-  for(let i=0;i<banks.count;i++) banks.setY(i,banks.getY(i)-55*Math.sin(banks.getX(i)*.004));
-  riverPlane.rotation.x = -Math.PI / 2;
-  riverPlane.position.set(0, -0.52, 165);
-  scene.add(riverPlane);
-
-  const lakeMesh = new THREE.Mesh(new THREE.CircleGeometry(34, 36), waterMat);
-  lakeMesh.rotation.x = -Math.PI / 2;
-  lakeMesh.position.set(-52, -0.50, 68);
-  lakeMesh.scale.set(1.4, 1.0, 1.0);
-  scene.add(lakeMesh);
-
-  // Outlet Channel linking Lake to Great Winding River for full boat navigation
-  const outletWater = new THREE.Mesh(new THREE.PlaneGeometry(19, 72), waterMat);
-  outletWater.rotation.x = -Math.PI / 2;
-  outletWater.position.set(-52, -0.51, 122);
-  scene.add(outletWater);
-
+  reservoir(scene,skyUniforms);
   // Lake Wooden Pier
   const woodMat = new THREE.MeshStandardMaterial({ map: tex.wood, normalMap: tex.woodNormal, normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.84 });
   const steelMat = new THREE.MeshStandardMaterial({ color: 0x3b444d, metalness: 0.8, roughness: 0.38 });
@@ -625,6 +546,7 @@ export function createWorld(scene, physWorld) {
   const rockMat = new THREE.MeshStandardMaterial({ map: tex.rock, normalMap: tex.rockNormal, normalScale: new THREE.Vector2(1.8, 1.8), roughness: 0.92 });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x3b2a1c, normalMap: tex.woodNormal, roughness: 0.78 });
 
+  world.facades=[];
   function addDetailedBuilding(opts) {
     const { x, z, w = 8, h = 4.2, d = 6, rotY = 0, style = 'wood', signTitle = null, signSub = '', twoStory = false, porch = true, lamp = true } = opts;
     const y = getTerrainHeight(x, z);
@@ -716,6 +638,8 @@ export function createWorld(scene, physWorld) {
       world.lanternLights.push(pLight);
     }
 
+    const kit=facade(b,tex,w,d,totalH,winMat,world.facades.length);
+    world.facades.push({kit,base:b});
     scene.add(b);
     world.buildingFootprints.push({ x, z, w, d, name: signTitle || 'House' });
 
@@ -735,7 +659,7 @@ export function createWorld(scene, physWorld) {
 
   // --- WALK-IN FURNISHED PLAYER'S HOUSE (6, -23) WITH WINDOWS XP CRT DESK INSIDE ---
   const houseX = 6, houseZ = -23;
-  const houseY = getTerrainHeight(houseX, houseZ);
+  const houseY=field.sample(houseX,houseZ);
   const houseW = 10.0, houseD = 7.6, houseH = 3.8;
   const pHouse = new THREE.Group();
   pHouse.position.set(houseX, houseY, houseZ);
@@ -786,6 +710,8 @@ export function createWorld(scene, physWorld) {
   const houseCeilingBulb = new THREE.PointLight(0xffdfb0, 5.5, 14, 1.4);
   houseCeilingBulb.position.set(0, 3.65, -0.5);
   const hFrontPorch = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.24, 1.8), woodMat);
+  const step=new THREE.Mesh(new THREE.BoxGeometry(3.2,.13,.46),woodMat);
+  step.position.set(0,.065,5.83);pHouse.add(step);
   hFrontPorch.position.set(0, 0.14, houseD / 2 + 0.9);
   pHouse.add(wallBack, wallWest, wallEast, wallFrontL, wallFrontR, doorHeader, doorFrameL, doorFrameR, openDoorLeaf, houseRoof, hSign, houseCeilingBulb, hFrontPorch);
 
@@ -848,7 +774,7 @@ export function createWorld(scene, physWorld) {
   scene.add(cliff);
   addCircleCollider(wfX - 18, wfZ - 18, 18, 'Waterfall Cliff');
 
-  const wfPool = new THREE.Mesh(new THREE.CircleGeometry(18, 28), waterMat);
+  const wfPool = new THREE.Mesh(new THREE.CircleGeometry(18, 28), new THREE.MeshStandardMaterial({color:0x396c70,roughness:.17,metalness:.15}));
   wfPool.rotation.x = -Math.PI / 2;
   wfPool.position.set(wfX - 2, wfY + 0.18, wfZ - 2);
   scene.add(wfPool);
@@ -914,20 +840,9 @@ export function createWorld(scene, physWorld) {
   lintel.position.set(tmX, tmY + 7.6, tmZ - 5);
   scene.add(lintel);
 
-  // --- ATTRACTIVE PLACE 4: Old Steam Railway Viaduct & Cryo Depot (-560, +410) ---
+  // --- ATTRACTIVE PLACE 4: Valley Railway Viaduct & Cryo Depot (-560, +410) ---
   const rwX = -560, rwZ = 410;
-  const rwY = getTerrainHeight(rwX, rwZ);
-  const rwTerrace = new THREE.Mesh(new THREE.CylinderGeometry(45, 52, 2.0, 24), new THREE.MeshStandardMaterial({ color: 0x6b6052, map: tex.forestGround, normalMap: tex.forestGroundNormal, roughness: 0.94 }));
-  rwTerrace.position.set(rwX, rwY - 0.98, rwZ + 4);
-  rwTerrace.receiveShadow = true;
-  scene.add(rwTerrace);
-  const railDeck = new THREE.Mesh(new THREE.BoxGeometry(64, 1.0, 7.5), steelMat);
-  railDeck.position.set(rwX, rwY + 2.0, rwZ - 5);
-  scene.add(railDeck);
-  // Vintage Locomotive / Railcar on tracks
-  const loco = new THREE.Mesh(new THREE.BoxGeometry(11, 3.2, 3.2), new THREE.MeshPhysicalMaterial({ color: 0x26382c, roughness: 0.35, clearcoat: 0.7 }));
-  loco.position.set(rwX - 10, rwY + 4.1, rwZ - 5);
-  scene.add(loco);
+  world.train=createRailway(scene,tex,getTerrainHeight,skyUniforms);
   addDetailedBuilding({ x: rwX + 14, z: rwZ + 12, w: 9.0, h: 3.8, d: 6.2, rotY: 0.4, style: 'brick', signTitle: 'RAILWAY CRYO DEPOT', signSub: 'FOREMAN VIKRAM · VALVES' });
 
   // --- Alpine Glacier Radio Relay Peak (-360, -780) ---
@@ -1050,7 +965,7 @@ export function createWorld(scene, physWorld) {
   world.interactables.push({ id: 'crt_terminal', type: 'crt', name: 'Windows XP CRT Computer (Player House Desk)', prompt: '[E] Use Windows XP CRT Computer on Bedroom Desk', position: new THREE.Vector3(6.2, deskBaseY + 1.25, -24.5), radius: 3.1, mesh: crtCabinet });
 
   // --- Hilltop Overlook, Astronomical Observatory Dome & Riverside Watchtower ---
-  const hillY = getTerrainHeight(72, -58);
+  const hillY=field.sample(72,-58);
   const overlookPad = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 6.4, 0.45, 16), new THREE.MeshStandardMaterial({ color: 0x6b665d, roughness: 0.94 }));
   overlookPad.position.set(72, hillY - 0.18, -58);
   const scopeTripod = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.45, 1.5, 8), new THREE.MeshStandardMaterial({ color: 0x8a6d3b, metalness: 0.5 }));
@@ -1121,9 +1036,9 @@ export function createWorld(scene, physWorld) {
     position: new THREE.Vector3(wtX, 0.4, wtZ + 7.5), radius: 7.5, mesh: wtCrate,
   });
 
-  const padY = getTerrainHeight(18, -34);
+  const padY=field.sample(18,-34);
   const padBase = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 5.4, 0.45, 16), new THREE.MeshStandardMaterial({ color: 0x5c6066, roughness: 0.85 }));
-  padBase.position.set(18, padY + 0.22, -34);
+  padBase.position.set(18, padY + 0.055, -34);
   const gantry = new THREE.Mesh(new THREE.BoxGeometry(0.75, 8.8, 0.75), new THREE.MeshStandardMaterial({ color: 0x994228, metalness: 0.6 }));
   gantry.position.set(15.6, padY + 4.4, -34);
   scene.add(padBase, gantry);
@@ -1131,102 +1046,6 @@ export function createWorld(scene, physWorld) {
 
   // --- Vast Branched Pine & Broadleaf Forests across 2km Valley & Slopes (Poly Haven Bark!) ---
   const barkMat = new THREE.MeshStandardMaterial({ map: tex.bark, normalMap: tex.barkNormal, normalScale: new THREE.Vector2(1.4, 1.4), roughness: 0.95 });
-  plantForest(scene, world, getTerrainHeight, barkMat, addCircleCollider);
-
-  // --- Realistic Photographic Bushes (Crossed 3D Quads using /textures/bush_cutout.png) ---
-  const bushCount = 950;
-  const bushPlaneMat = new THREE.MeshStandardMaterial({
-    map: tex.bushCutout,
-    alphaTest: 0.35,
-    side: THREE.DoubleSide,
-    roughness: 0.92,
-    metalness: 0.0,
-  });
-  const bushPlaneGeo = new THREE.PlaneGeometry(1.75, 1.25);
-  bushPlaneGeo.translate(0, 0.56, 0);
-  const bushInstA = new THREE.InstancedMesh(bushPlaneGeo, bushPlaneMat, bushCount);
-  const bushInstB = new THREE.InstancedMesh(bushPlaneGeo, bushPlaneMat, bushCount);
-  const bushInstC = new THREE.InstancedMesh(bushPlaneGeo, bushPlaneMat, bushCount);
-  const bDummy = new THREE.Object3D();
-  let bPlaced = 0, bTry = 0;
-  while (bPlaced < bushCount && bTry < 6500) {
-    bTry++;
-    const bx = (Math.random() - 0.5) * 280;
-    const bz = (Math.random() - 0.5) * 280;
-    if (Math.abs(bx) < 5.2 && bz > -46 && bz < 200) continue;
-    if (Math.abs(bz - 8) < 4.5 && Math.abs(bx) < 55) continue;
-    if (bz > 136 && bz < 194) continue;
-    if (Math.hypot(bx + 52, bz - 68) < 34) continue;
-    if (Math.hypot(bx - 6, bz + 16) < 8 || Math.hypot(bx - 18, bz + 34) < 7) continue;
-    let inBld = false;
-    for (const b of world.buildingFootprints) {
-      const pad = Math.max(b.w, b.d) * 0.65 + 2.6;
-      if (Math.abs(bx - b.x) < pad && Math.abs(bz - b.z) < pad) { inBld = true; break; }
-    }
-    if (inBld) continue;
-    const by = getTerrainHeight(bx, bz);
-    if (by < 0.08 || by > 22) continue;
-
-    const sc = 0.72 + Math.random() * 0.85;
-    const baseYaw = Math.random() * Math.PI * 2;
-    bDummy.position.set(bx, by - 0.04, bz);
-    bDummy.scale.set(sc, sc * (0.85 + Math.random() * 0.35), sc);
-
-    bDummy.rotation.set(0, baseYaw, 0);
-    bDummy.updateMatrix();
-    bushInstA.setMatrixAt(bPlaced, bDummy.matrix);
-
-    bDummy.rotation.set(0, baseYaw + Math.PI / 3, 0);
-    bDummy.updateMatrix();
-    bushInstB.setMatrixAt(bPlaced, bDummy.matrix);
-
-    bDummy.rotation.set(0, baseYaw + (2 * Math.PI) / 3, 0);
-    bDummy.updateMatrix();
-    bushInstC.setMatrixAt(bPlaced, bDummy.matrix);
-
-    bPlaced++;
-  }
-  for (const inst of [bushInstA, bushInstB, bushInstC]) {
-    inst.count = bPlaced;
-    inst.instanceMatrix.needsUpdate = true;
-    scene.add(inst);
-  }
-
-  // --- Lush Multi-Frond Forest Floor Ferns & Undergrowth (clearly visible around village edges, trees & lake!) ---
-  const fernGeo = new THREE.ConeGeometry(0.85, 0.72, 6);
-  fernGeo.scale(1.35, 1.0, 1.35);
-  fernGeo.rotateX(Math.PI); // Flared open rosette silhouette!
-  fernGeo.translate(0, 0.42, 0);
-  const fernMat = new THREE.MeshStandardMaterial({ color: 0x458029, roughness: 0.88, side: THREE.DoubleSide });
-  const fernInst = new THREE.InstancedMesh(fernGeo, fernMat, 2200);
-  const fDummy = new THREE.Object3D();
-  const fCol = new THREE.Color();
-  let fPlaced = 0, fTry = 0;
-  while (fPlaced < 2200 && fTry < 10000) {
-    fTry++;
-    const fx = (Math.random() - 0.5) * 320;
-    const fz = (Math.random() - 0.5) * 320;
-    if (Math.abs(fx) < 6.5 && fz > -46 && fz < 200) continue;
-    if (Math.abs(fz - 8) < 5.5 && Math.abs(fx) < 55) continue;
-    if (fz > 136 && fz < 194) continue;
-    if (Math.hypot(fx + 52, fz - 68) < 35) continue;
-    const fy = getTerrainHeight(fx, fz);
-    if (fy < 0.08 || fy > 22) continue;
-    fDummy.position.set(fx, fy - 0.05, fz);
-    fDummy.rotation.set((Math.random() - 0.5) * 0.2, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.2);
-    const sc = 0.75 + Math.random() * 1.1;
-    fDummy.scale.set(sc, sc * (0.85 + Math.random() * 0.45), sc);
-    fDummy.updateMatrix();
-    fernInst.setMatrixAt(fPlaced, fDummy.matrix);
-    fCol.setHSL(0.26 + (Math.random() - 0.5) * 0.04, 0.58, 0.30 + Math.random() * 0.14);
-    fernInst.setColorAt(fPlaced, fCol);
-    fPlaced++;
-  }
-  fernInst.count = fPlaced;
-  fernInst.instanceMatrix.needsUpdate = true;
-  if (fernInst.instanceColor) fernInst.instanceColor.needsUpdate = true;
-  scene.add(fernInst);
-
   // Stacked Firewood Logs near Village Cottages & Poly Haven Textured Boulders
   for (const [lx, lz] of [[-10.5, -12], [11.0, -14], [-30, -21]]) {
     const ly = getTerrainHeight(lx, lz);
@@ -1263,50 +1082,10 @@ export function createWorld(scene, physWorld) {
     addCircleCollider(rx2, rz2, bSize * 1.1, 'Boulder');
   }
 
-  // --- Dense Meadow Grass & Wildflowers (7,500 tufts) ---
-  const grassCount = 7500;
-  const bladeGeo = new THREE.ConeGeometry(0.15, 0.42, 4);
-  bladeGeo.translate(0, 0.21, 0);
-  const bladeMat = new THREE.MeshStandardMaterial({ color: 0x4b732e, roughness: 0.93 });
-  const grassInst = new THREE.InstancedMesh(bladeGeo, bladeMat, grassCount);
-  const dummy = new THREE.Object3D();
-  const gColor = new THREE.Color();
-  let placed = 0, attempts = 0;
-  while (placed < grassCount && attempts < 34000) {
-    attempts++;
-    const gx = (Math.random() - 0.5) * 520;
-    const gz = (Math.random() - 0.5) * 520;
-    if ((Math.abs(gx) < 6.0 && gz > -45 && gz < 200) || (Math.abs(gz - 8) < 4.5 && gx > -52 && gx < 58)) continue;
-    if (gz > 136 && gz < 194) continue;
-    if (Math.hypot(gx + 52, gz - 68) < 36) continue;
-    if (Math.hypot(gx - 6, gz + 16) < 9 || Math.hypot(gx - 18, gz + 34) < 7) continue;
-    let insideBld = false;
-    for (const b of world.buildingFootprints) {
-      const pad = Math.max(b.w, b.d) * 0.65 + 3.2;
-      if (Math.abs(gx - b.x) < pad && Math.abs(gz - b.z) < pad) { insideBld = true; break; }
-    }
-    if (insideBld) continue;
-    const gy = getTerrainHeight(gx, gz);
-    if (gy > 22 || gy < 0.05) continue;
-    dummy.position.set(gx, gy - 0.03, gz);
-    dummy.rotation.set((Math.random() - 0.5) * 0.25, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.25);
-    const sc = 0.7 + Math.random() * 0.95;
-    dummy.scale.set(sc, sc * (0.7 + Math.random() * 0.55), sc);
-    dummy.updateMatrix();
-    grassInst.setMatrixAt(placed, dummy.matrix);
-    gColor.setHSL(0.24 + (Math.random() - 0.5) * 0.05, 0.48, 0.30 + Math.random() * 0.14);
-    grassInst.setColorAt(placed, gColor);
-    placed++;
-  }
-  grassInst.count = placed;
-  grassInst.instanceMatrix.needsUpdate = true;
-  if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
-  scene.add(grassInst);
-
   // --- Story NPCs & Autonomous Rural Villagers ---
   function addStoryNPC(id, role, name, x, z, rotY, rigOpts, personality) {
     const y = getTerrainHeight(x, z);
-    const rig = createHumanCharacter(rigOpts);
+    const rig = createHumanCharacter({...rigOpts,seed:world.npcs.length+1,age:['boatman','electrician','teacher','blacksmith'].includes(role)?.72:.26});
     rig.root.position.set(x, y, z);
     rig.root.rotation.y = rotY;
     scene.add(rig.root);
@@ -1343,14 +1122,14 @@ export function createWorld(scene, physWorld) {
   ];
   for (let i = 0; i < citizenSpecs.length; i++) {
     const sp = citizenSpecs[i];
-    const rig = createHumanCharacter({ shirtColor: sp.shirt, pantsColor: sp.pants, hatColor: sp.hat });
+    const rig = createHumanCharacter({ seed:10+i,woman:[1,3,5].includes(i),age:i/14,shirtColor: sp.shirt, pantsColor: sp.pants, hatColor: sp.hat });
     rig.root.position.set(sp.x, getTerrainHeight(sp.x, sp.z), sp.z);
     scene.add(rig.root);
     const npcObj = {
       id: `citizen_${i}`, isQuestNPC: false, role: 'citizen', name: sp.name, rig,
       pos: rig.root.position, pA: new THREE.Vector3(sp.x, 0, sp.z), pB: new THREE.Vector3(sp.ax, 0, sp.az),
       targetPt: new THREE.Vector3(sp.ax, 0, sp.az), state: 'Walking', stateTimer: 0, bumpCooldown: 0, chatPartner: null,
-      speed: 2.1 + (i % 3) * 0.35, walkPhase: i * 1.3,
+      speed: 1.22 + (i % 3) * 0.17, walkPhase: i * 1.3,
     };
     world.npcs.push(npcObj);
     world.interactables.push({ id: npcObj.id, type: 'citizen', name: sp.name, prompt: `[E] Chat with ${sp.name}`, position: rig.root.position, radius: 2.6, mesh: rig.root, npcObj });
@@ -1392,5 +1171,8 @@ export function createWorld(scene, physWorld) {
   addScavenge('broken_welder', 'BrokenWeldingMachine', 'Broken Welding Machine', -33.5, -14.5, 0xb83e2b, { heavy: true });
   addScavenge('rocket_book', 'RocketEngineBook', '"Rocket Engine" Manual', 45, 36, 0xffc845, { isBook: true });
 
+  const protectedZones=LANDMARKS.concat(world.interactables.map(it=>({x:it.position.x,z:it.position.z,r:3.2})));
+  world.forest=plantForest(scene,world,getTerrainHeight,protectedZones);
+  world.grass=meadow(scene,world,getTerrainHeight,protectedZones);
   return world;
 }

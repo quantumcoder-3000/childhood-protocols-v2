@@ -7,7 +7,7 @@ export function createPlayerAndBicycle(scene, physWorld) {
   // --- Realistic Protagonist (matching reference: dark t-shirt, olive shorts, tousled brown hair, sneakers) ---
   const rig = createHumanCharacter({
     scale: 0.96,
-    skinColor: 0xd49d7a,
+    skinColor: 0xb97d56,
     shirtColor: 0xbd5023,
     pantsColor: 0x273244,
     isShorts: false,
@@ -153,7 +153,7 @@ export function createPlayerAndBicycle(scene, physWorld) {
   lampHousing.position.set(0, 0.87, 0.50);
 
   const dynamoSpot = new THREE.SpotLight(0xffe19c, 24, 34, Math.PI / 5, 0.45, 1.4);
-  dynamoSpot.intensity = 0;
+  dynamoSpot.visible = false;
   dynamoSpot.position.set(0, 0.87, 0.56);
   const dynamoTarget = new THREE.Object3D();
   dynamoTarget.position.set(0, 0.2, 8.0);
