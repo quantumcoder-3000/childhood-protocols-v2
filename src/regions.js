@@ -9,6 +9,12 @@ export const settlements=[
 // Northern coast and hilltop industrial reserve. One unit = one metre.
 export const pad={x:0,y:4,z:-48510},mill={x:260,y:9,z:-205};
 export const districts=[
+ {id:'cycle',name:'Sonapur · Cycle stand',x:hamlets[0].x+60.6,z:hamlets[0].z+32,yaw:-.87,pitch:.13,desc:'Press E beside the rack to borrow a bicycle'},
+ {id:'highway',name:'North Cape · Highway junction',x:12.7,z:-48058,yaw:.26,pitch:.06,desc:'Turn west for the high bays or follow the highway north to the pad'},
+ {id:'bus',name:'Starbase · Crew stop',x:assembly.x-101,z:assembly.z+45.5,yaw:Math.PI+.33,pitch:.08,desc:'Board the crew bus for Valley Steel or use the stop sign'},
+ {id:'freight',name:'North Cape · Freight yard',x:assembly.x+18,z:assembly.z+51,yaw:-1.04,pitch:.12,desc:'Press E beside the freight lorry to drive'},
+ {id:'depot',name:'Valley Steel · Depot',x:256.85,z:-142.5,yaw:.98,pitch:.13,desc:'Drive the steel flatbed to the highway'},
+ {id:'market',name:'Sonapur · High street',x:hamlets[0].x-60,z:hamlets[0].z+10,yaw:.58,pitch:.087,desc:'Clinic, school, post office and council'},
  {id:'hangars',name:'Starbase · Assembly halls',x:assembly.x+17,z:assembly.z+107,yaw:.155,pitch:-.242,desc:'Three open high bays, prototype ships and overhead cranes'},
  {id:'line',name:'Starbase · Production line',x:assembly.x+5,z:assembly.z+38,yaw:-.28,pitch:-.08,desc:'Walk the workshop floor and catch the shuttle'},
  {id:'tractors',name:'Harvest plain · Tractor crews',x:493,z:527,yaw:-.17,pitch:.09,desc:'Working tractors and field hands'},
@@ -26,7 +32,7 @@ export const districts=[
 export function districtLevel(x,z,y){
   const village=townAt(x,z);
   if(village){
-    const d=Math.max(Math.abs(x-village.x),Math.abs(z-village.z));
+    const d=Math.max(Math.abs(x-village.x)-43,Math.abs(z-village.z));
     if(d<198){
       const u=Math.max(0,(d-87)/111);
       return village.y+(y-village.y)*u*u*(3-2*u);
@@ -59,6 +65,7 @@ export function reserved(x,z,grass=false){
   const v=townAt(x,z);
   if(v){
     const a=Math.abs(x-v.x),b=Math.abs(z-v.z);
+    if(a<120&&b<75&&(!grass||a>=54))return true;
     if(a<56&&b<64&&(!grass||Math.abs(a-14.5)<8||Math.abs(a-42)<8||a<6))return true;
   }
   if(trailDistance(x,z)<(grass?.24:2.1))return true;

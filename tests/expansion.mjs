@@ -16,11 +16,11 @@ import {getTextures} from '../src/textures.js';
 import {updateNPCsAndCollisions} from '../src/npcBrain.js';
 
 assert.equal(hamlets.length,25);
-assert.equal(houses.length,500);
-assert.equal(houses.filter(h=>h.hut).length,125);
-assert.equal(residents.length,700);
-assert.equal(new Set(residents.map(r=>r.name)).size,700);
-assert.equal(new Set(residents.map(({options:o})=>[o.dress.style,o.shirtColor,o.pantsColor,o.dress.print].join('/'))).size,700);
+assert.equal(houses.length,750);
+assert.equal(houses.filter(h=>h.hut).length,175);
+assert.equal(residents.length,1100);
+assert.equal(new Set(residents.map(r=>r.name)).size,1100);
+assert.equal(new Set(residents.map(({options:o})=>[o.dress.style,o.shirtColor,o.pantsColor,o.dress.print].join('/'))).size,1100);
 assert.equal(residents.filter(r=>r.options.dress.child).length,150);
 assert.ok(residents.every(r=>!r.options.dress.child||r.task==='school'||r.task==='play'));
 assert.equal(new Set(districts.map(l=>l.id)).size,districts.length);
@@ -31,7 +31,7 @@ for(const h of houses){
     assert.ok(Math.abs(h0-h.y)<.01,'foundation '+h.id+' '+h0+' expected '+h.y);
   }
 }
-console.log('500 buildings, 700 named residents and 700 distinct outfits OK');
+console.log('750 buildings, 1100 named residents and 1100 distinct outfits OK');
 
 // Three.js CPU scene test, with image decoding and 2D canvas drawing stubbed.
 const noop=()=>{},ctx=new Proxy({createLinearGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]??noop});
@@ -58,7 +58,7 @@ for(const r of residents.filter(r=>r.tractor===null)){
 }
 assert.equal(world.interactables.filter(r=>r.type==='shuttle').length,4);
 for(const s of world.interactables)assert.ok(districts.some(l=>l.id===s.destination));
-console.log('694 on-foot routes, mill, assembly, launch pad and shuttle stops OK');
+console.log('1094 on-foot routes, mill, assembly, launch pad and shuttle stops OK');
 assert.equal(tractorFields.length,6);
 let prev=course(0);
 for(let i=1;i<2200;i++){
@@ -90,7 +90,7 @@ for(const id of ['sonapur','gaon14','works','apron','line','hangars','tractors']
   for(let j=0;j<36;j++){
     shops(eye,j*.05);
     updateNPCsAndCollisions(.05,j*.05,world,player,{},noop);
-    assert.ok(world.npcs.length<=36);
+    assert.ok(world.npcs.length<=44);
     for(const n of world.npcs){
       const q=n.pos.clone();resolveSolidCollisions(q,.419,world);
       assert.ok(q.distanceTo(n.pos)<.001,id+' '+n.name);
@@ -100,7 +100,7 @@ for(const id of ['sonapur','gaon14','works','apron','line','hangars','tractors']
   scene.updateMatrixWorld();
   scene.traverseVisible(o=>assert.ok(o.matrixWorld.elements.every(Number.isFinite),'scene transform '+id));
 }
-eye.set(3500,0,3500);homes(eye);world.population(eye,.05,10);
+eye.set(3750,0,3750);homes(eye);world.population(eye,.05,10);
 assert.equal(world.npcs.length,0);
 assert.equal(world.interactables.filter(i=>i.npcObj).length,0);
 console.log('Streamed homes, active workers, moving machines, finite skeletons and unload OK');

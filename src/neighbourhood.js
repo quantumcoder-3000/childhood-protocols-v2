@@ -1,3 +1,4 @@
+import {serviceLots,buildStreet} from './services.js';
 import * as T from 'three';
 import {houses,hamlets} from './hamlets.js';
 import {makeSignTexture} from './textures.js';
@@ -16,6 +17,7 @@ export function neighbourhood(scene,tex,box,circle){
   surface('wash','stucco');surface('brick','brick');surface('wood','wood');surface('tile','roof');
   surface('mud','stucco',drum);surface('reed','wood',thatch);surface('jar',null,drum);
   surface('solid');surface('glass',null,cube,{roughness:.22,metalness:.23,emissive:0x140d08});
+  serviceLots(box,circle);
   const stock=catalogue(trees.slice(20));
   const orchards=[];
   for(const h of houses){
@@ -51,7 +53,7 @@ export function neighbourhood(scene,tex,box,circle){
       if(!bins.has(key))bins.set(key,[]);
       bins.get(key).push([o.matrix.clone(),new T.Color(col)]);
     }
-    for(const h of houses.slice(v.i*20,v.i*20+20)){
+    for(const h of houses.slice(v.i*30,v.i*30+30)){
       const {id,w,d,style,hut}=h;
       cx=h.x-v.x;cz=h.z-v.z;yaw=h.yaw;
       const front=d/2,tall=hut?2.54:3.22+(id%3)*.16,frame=trim[(style+v.i)%5];
@@ -120,9 +122,10 @@ export function neighbourhood(scene,tex,box,circle){
       tree.scale.setScalar(.64+.08*(a.i%3));tree.position.set(a.x,0,a.z);
       tree.castShadow=tree.receiveShadow=true;group.add(tree);
     }
+    const releaseStreet=buildStreet(group,v,tex);
     return ()=>{
-      scene.remove(group);
-      group.children.forEach(m=>{if(m.isInstancedMesh)m.dispose();else m.geometry.dispose();});
+      releaseStreet();scene.remove(group);
+      group.children.forEach(m=>{if(m.isInstancedMesh)m.dispose();else m.geometry?.dispose();});
       label.material.map.dispose();label.material.dispose();canopy.dispose();
     };
   }

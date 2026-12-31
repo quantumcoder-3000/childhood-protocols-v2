@@ -178,11 +178,19 @@ The apron sits 8.5 cm above grade. The beach drops at 8.7% to a sea plane at −
 - The WebGL renderer requests high performance. Check the browser's reported device in Options or F3 after entering the game. GPU names can be masked for privacy. GPU preference and driver selection are controlled by the browser and OS. Compare warm frame times with the same preset, weather, camera, window size and location.
 
 
-## Village and shift simulation in 2.3
+## Village and shift simulation in 2.4
 
-- [Hamlets](src/hamlets.js) defines 25 signed offsets from existing road junctions. Each has 5 rows of 4 lots. The square foundation plateau extends 87 m from the centre and blends into the terrain out to 198 m. Lanes, the map and vegetation share the same road data.
+- [Hamlets](src/hamlets.js) defines 25 signed offsets from existing road junctions. Each has 30 homes across five rows and two rows of five services. The flat area extends 130 m east / west and 87 m north / south, with a 111 m transition to terrain. Sonapur sits west of the rail loop to keep buildings off the track. Lanes, the map and vegetation share the same road data.
 - [Neighbourhood](src/neighbourhood.js) builds just the nearest village at 450 m and releases it past 495 m. A material and geometry pair shares an instanced draw for the whole village. Ten planted courtyard trees per settlement supplement the 100,000 forest placements. Six new species bring the tree catalogue to 1,300 variants. Six grass profiles reuse the wind shader and instance limits.
-- [Residents](src/residents.js) defines 600 villagers including 150 children, 40 farm workers including six drivers, 16 mill workers, 12 launch crew and 32 assembly workers. The camera area streams at most 36 additional walking or stationary rigs, two per frame. Search within 72 m of the route bounds and unload beyond 86 m. Drivers belong to their vehicles. Each role has a short dialogue line.
+- [Residents](src/residents.js) defines 1,000 villagers including 150 children, 40 farm workers including six drivers, 16 mill workers, 12 launch crew and 32 assembly workers. The camera area streams at most 44 additional walking or stationary rigs, two per frame. Search within 72 m of the route bounds and unload beyond 86 m. Drivers belong to their vehicles. Each role has a short dialogue line.
 - [Tractors](src/tractors.js) uses two 26 m rows and two semicircles of radius 8 m. Stubble marks the worked path. Each tractor uses a rotating collision box including the implement. Its next pose is tested for nearby actors. Contact objects leave the spatial index before moving and are reinserted afterwards.
 - [Shops](src/workshops.js) shares moving presses and conveyor assemblies across three sites. The hangars hold seven vertical prototypes and two horizontal hulls. Industrial animations update within 196 m. Shuttle links use the same arrival poses as the atlas.
 - Run `npm test` to check the geometry catalogue, full 100 km forest allocation, track, terrain, village foundations, people and traffic. `npm run build` runs these tests before bundling. The CPU scene test stubs image loading and canvas drawing. Check GPU rendering and frame times separately in a WebGL 2 browser.
+
+### District travel
+
+The atlas projects both endpoints onto the shared lane network and uses Dijkstra's algorithm to choose a path. Distances in the list are straight-line distances. The selection panel shows path length. Off-path connectors are straight guides, so walk around obstacles at the ends. Service lots offer exterior counters with a named worker and dialogue. Story progress is unchanged in free exploration.
+
+The terrain mask uses its blue channel for asphalt on the north highway and industrial access roads. The green channel carries broken centre and edge paint there. Village paths remain unpaved. Both lorries use five overlapping collision probes with steps of at most 16 cm, rolling wheels and slope alignment. Freight traffic stops near pedestrians. The racks instance the player's cycle geometry and use the existing bicycle animations, dynamo and saved position.
+
+Run `node tests/mobility.mjs` to check all directed village pairs, highway grades, cycle racks, rail clearance, service entrances, bus motion, lorry driving, exits and yielding.

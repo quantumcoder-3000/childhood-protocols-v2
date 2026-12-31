@@ -1,3 +1,5 @@
+import {cycleNetwork} from './cycles.js';
+import {industrialFleet} from './transport.js';
 import {sound,action} from './soundscape.js';
 import {waterway,districts} from './regions.js';
 import {field} from './world.js';
@@ -106,6 +108,8 @@ try{
   grovesReady=world.precompute(new Worker(new URL('./groves.worker.js',import.meta.url),{type:'module'}));
 }catch{ /* Embedded browsers may require synchronous placement. */ }
 const player = createPlayerAndBicycle(scene, physWorld);
+const motor=world.motor=industrialFleet(scene,world,player,getTerrainHeight,resolveSolidCollisions);
+const cycles=world.cycles=cycleNetwork(scene,world,player,getTerrainHeight,resolveSolidCollisions);
 // Soft contact shadow remains visible on the low-cost preset.
 const axis=new THREE.Vector3(0,0,1),normal=new THREE.Vector3();
 const contact=new THREE.Mesh(new THREE.PlaneGeometry(1.45,1.02),new THREE.ShaderMaterial({
@@ -177,6 +181,7 @@ function stream(t,initial=false){
     const d=camera.position.distanceTo(base.position);base.visible=d<510;kit.visible=d<(quality.value==="lite"?46:92);
   }
   for(const npc of world.npcs)npc.rig.root.visible=npc.pos.distanceToSquared(camera.position)<122**2;
+  cycles.update(camera.position);
   world.towns(camera.position);
   world.workshops(camera.position,t);
   world.rural(camera.position,t);
@@ -224,7 +229,7 @@ const release = () => {
 };
 window.addEventListener('blur', ()=>{release();train.mute();});
 settings.addEventListener('close', release);
-function save() { if (gameStarted && !world.visit && !train.s.active) checkpoint(state,player,world); }
+function save() { if (gameStarted && !world.visit && !train.s.active && !player.truck) checkpoint(state,player,world); }
 window.addEventListener('pagehide', save);
 state.onChange(event => {
   if (['quest','inventory'].includes(event)) queueMicrotask(save);
@@ -290,8 +295,29 @@ window.addEventListener('keydown', (e) => {
   if(k==='y'){toggleSky();return;}
   if(k.startsWith('arrow'))e.preventDefault();
   if(skyView&&['m','t','r','v'].includes(k))toggleSky();
+  if(k===' '&&player.onBike)e.preventDefault();
   if(k===' '&&player.swimming){e.preventDefault();return;}
   if (k==='f3'){e.preventDefault();probe.g.visible=!probe.g.visible;stats.hidden=!probe.g.visible;return;}
+  if(player.truck){
+    if(k==='e'){
+      if(motor.leave())ui.showToast('Parked at the roadside.');
+      else ui.showToast('Stop with Space and leave room beside the cab.');
+    }
+    if(k==='m'){release();ui.openMapModal();}
+    if(k==='l')player.truck.lamps=!player.truck.lamps;
+    if(k==='v')toggleCameraPerspective();
+    if(k==='n')toggleDayNight();
+    if(k==='h')toggleHudVisibility();
+    if(k===' ')e.preventDefault();
+    return;
+  }
+  if(k==='j'&&!train.s.active){
+    if(player.onBike){handleInteract();return;}
+    if(cycles.mount(player.mesh.position,player.camYaw+Math.PI)){
+      state.rodeBike=true;ui.showToast('Bicycle ready · W to pedal, Space to brake');
+    }else ui.showToast('Find clear ground and put down any load first.');
+    return;
+  }
   if(k==='r'){drive();return;}
   if(train.s.active){
     if(k==='e')drive();
@@ -302,7 +328,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (k === 'h') toggleHudVisibility();
   if (k === 'b') ui.openNotebookModal();
-  if (k === 'm') ui.openMapModal();
+  if (k === 'm') {release();ui.openMapModal();}
   if (k === 'n') toggleDayNight();
   if (k === 'v') toggleCameraPerspective();
   if (k === 't') toggleStargazing();
@@ -500,13 +526,25 @@ function handleInteract() {
   const target = getFocusedInteractable();
   if (!target) return;
 
-  if(target.type==='shuttle'){
+  if(target.type==='cycles'){
+    if(cycles.mount(player.mesh.position,Math.PI)){state.rodeBike=true;ui.showToast('Cycle borrowed · W to pedal, Space to brake');}
+    else ui.showToast('Stand on the path with your hands free.');
+    return;
+  }
+  if(target.type==='fleet'&&target.vehicle.type!=='bus'){
+    if(motor.enter(target.vehicle))ui.showToast('Industrial transport · '+target.name);
+    else ui.showToast('Park your bicycle and put down your load.');
+    return;
+  }
+  if(target.type==='shuttle'||target.type==='fleet'){
     if(player.carriedItem){ui.showToast('Set down your load before boarding.');return;}
-    const stop=districts.find(d=>d.id===target.destination),z=stop.z+3.5;
+    const stop=districts.find(d=>d.id===(target.destination||'works')),z=stop.z+3.5;
     player.swimming=false;player.dive=0;player.verticalVel=0;player.grounded=true;
     player.camYaw=stop.yaw;player.camPitch=stop.pitch;
     player.mesh.position.set(stop.x,getTerrainHeight(stop.x,z),z);
     player.mesh.rotation.y=stop.yaw+Math.PI;
+    if(world.visit)world.visit=stop;
+    world.itinerary=null;
     ui.showToast('Crew shuttle · '+stop.name);
     return;
   }
@@ -699,6 +737,11 @@ function updateAtmosphere(nowSec) {
 function updatePhysicsAndMovement(dt, nowSec) {
   train.focus.copy(player.mesh.position);
   train.update(dt,nowSec,keys,ui.isModalOpen());
+  if(!ui.isModalOpen()){
+    motor.update(player.mesh.position,dt);
+    if(player.truck)motor.drive(keys,dt);
+  }
+  if(player.truck)return;
   if(train.s.active)return;
   // Step Cannon-ES Rigid-Body World
   physWorld.step(1 / 60, dt, 3);
@@ -726,6 +769,7 @@ function updatePhysicsAndMovement(dt, nowSec) {
     } else {
       bike.speed = THREE.MathUtils.clamp(bike.speed * Math.pow(0.45, dt) + slopeAccel * dt, -6, 19);
     }
+    if(keys[' '])bike.speed=Math.sign(bike.speed)*Math.max(0,Math.abs(bike.speed)-dt*36);
     if (Math.abs(bike.speed) > 0.25) {
       bike.yaw += steer * 2.1 * dt * Math.sign(bike.speed);
     }
@@ -738,7 +782,7 @@ function updatePhysicsAndMovement(dt, nowSec) {
     }
     if(blocked||bike.mesh.position.distanceTo(old)<Math.abs(bike.speed)*dt*.27)bike.speed*=-.15;
     bike.mesh.position.y=getTerrainHeight(bike.mesh.position.x,bike.mesh.position.z);
-    bike.mesh.rotation.set(-slope * 0.55, bike.yaw, bike.lean);
+    bike.mesh.rotation.set(-Math.atan(slope), bike.yaw, bike.lean,'YXZ');
     bike.frontWheel.rotation.x += bike.speed * dt * 2.4;
     bike.rearWheel.rotation.x += bike.speed * dt * 2.4;
     bike.pedalCycle += bike.speed * dt * 2.2;
@@ -920,24 +964,24 @@ function updateCamera(dt=.016) {
   if(skyView){
     if(spinning)player.camYaw+=dt*.53;
     const base=train.s.active?train.engine.position:player.mesh.position;
-    camera.position.copy(base);camera.position.y+=train.s.active?5:player.swimming?1.47:1.62;
+    camera.position.copy(base);camera.position.y+=player.truck?3.97:train.s.active?5:player.swimming?1.47:1.62;
     player.mesh.visible=false;
     camera.rotation.set(-player.camPitch,player.camYaw,0,'YXZ');
     camera.fov=THREE.MathUtils.damp(camera.fov,84,6,dt);camera.updateProjectionMatrix();return;
   }
-  if(!train.s.active&&rocket.cameraMode==='normal')player.mesh.visible=!player.isFirstPerson&&!player.isStargazing&&player.camPitch>=-.56;
+  if(!train.s.active&&rocket.cameraMode==='normal')player.mesh.visible=!player.truck&&!player.isFirstPerson&&!player.isStargazing&&player.camPitch>=-.56;
   if(train.s.active){trainYaw+=pan*dt*1.54;trainPitch=THREE.MathUtils.clamp(trainPitch+tilt*dt,-.24,.63);}
   if(spinning){
     if(train.s.active)trainYaw+=dt*.53;else player.camYaw+=dt*.53;
   }
   if(train.s.active){train.view(camera,performance.now()*.001,trainYaw,trainPitch);return;}
-  const vehicle=player.onBike?player.bike:player.onBoat?world.playableBoat:null;
+  const vehicle=player.truck||(player.onBike?player.bike:player.onBoat?world.playableBoat:null);
   if (vehicle && !skyView && !spinning && !isPointerDragging && performance.now()-lastLook>1250 && !player.isStargazing) {
     const diff=vehicle.yaw + Math.PI - player.camYaw;
     player.camYaw += Math.atan2(Math.sin(diff),Math.cos(diff))*(1-Math.exp(-dt*5));
-    player.camPitch=THREE.MathUtils.damp(player.camPitch,player.isFirstPerson?.025:.115,4,dt);
+    player.camPitch=THREE.MathUtils.damp(player.camPitch,player.isFirstPerson?.025:player.truck?.193:.115,4,dt);
   }
-  const fov=49+(vehicle?Math.min(9,Math.abs(vehicle.speed)*.5):0);
+  const fov=(player.truck?59:49)+(vehicle?Math.min(9,Math.abs(vehicle.speed)*.5):0);
   camera.fov=THREE.MathUtils.damp(camera.fov,fov,4,dt);
   camera.updateProjectionMatrix();
   if (rocket.cameraMode === 'rocketFollow') {
@@ -969,6 +1013,11 @@ function updateCamera(dt=.016) {
     return;
   }
 
+  if(player.truck&&(player.isFirstPerson||player.camPitch<-.56)){
+    const v=player.truck;
+    camera.position.set(0,.14+(v.type==='box'?3.61:2.83),2.35).applyQuaternion(v.mesh.quaternion).add(v.mesh.position);
+    camera.rotation.set(-player.camPitch,player.camYaw,0,'YXZ');return;
+  }
   // Real-Life First-Person Eyes View ([V])
   if (player.isFirstPerson||player.camPitch<-.56) {
     const basePos = (player.onBoat && world.playableBoat) ? world.playableBoat.mesh.position : (player.onBike ? player.bike.mesh.position : player.mesh.position);
@@ -990,14 +1039,14 @@ function updateCamera(dt=.016) {
   const target = ((player.onBoat && world.playableBoat) ? world.playableBoat.mesh : (player.onBike ? player.bike.mesh : player.mesh))
     .position
     .clone()
-    .add(new THREE.Vector3(0,player.swimming?.94:1.55,0));
-  let dist = player.swimming?2.65:player.onBoat ? 7.4 : (player.onBike ? 5.1 : 4.32);
+    .add(new THREE.Vector3(0,player.truck?2.57:player.swimming?.94:1.55,0));
+  let dist = player.truck?11.85:player.swimming?2.65:player.onBoat ? 7.4 : (player.onBike ? 5.1 : 4.32);
   // Sweep the full camera boom against rotated buildings and terrain.
   for(let d=.35;d<dist;d+=.18){
     const probe = new THREE.Vector3(target.x+Math.sin(player.camYaw)*Math.cos(player.camPitch)*d,target.y+Math.sin(player.camPitch)*d,target.z+Math.cos(player.camYaw)*Math.cos(player.camPitch)*d);
     if(probe.y<field.sample(probe.x,probe.z)+.12){dist=Math.max(.32,d-.18);break;}
     const original=probe.clone();
-    resolveSolidCollisions(probe,.12,world);
+    resolveSolidCollisions(probe,.12,world,player.truck?.c);
     if (probe.distanceToSquared(original)>.00001) { dist=Math.max(.32,d-.18); break; }
   }
   camera.position.set(
@@ -1005,7 +1054,7 @@ function updateCamera(dt=.016) {
     target.y + Math.sin(player.camPitch) * dist + 0.22,
     target.z + Math.cos(player.camYaw) * Math.cos(player.camPitch) * dist
   );
-  if(!player.onBike&&!player.onBoat&&(keys.w||keys.s||keys.a||keys.d))camera.position.y+=Math.sin(2*player.walkCycle)*.017;
+  if(!player.truck&&!player.onBike&&!player.onBoat&&(keys.w||keys.s||keys.a||keys.d))camera.position.y+=Math.sin(2*player.walkCycle)*.017;
     const floor=player.swimming?field.sample:getTerrainHeight;
   camera.position.y=Math.max(camera.position.y,floor(camera.position.x,camera.position.z)+.24);
   if(player.swimming&&player.dive>.47)camera.position.y=Math.max(field.sample(camera.position.x,camera.position.z)+.25,Math.min(-.61,camera.position.y));
@@ -1046,7 +1095,7 @@ function tickFrame(now) {
     if (world.windmillBlades) world.windmillBlades.rotation.z += dt * 0.55;
     updatePhysicsAndMovement(dt, nowSec);
     updateNPCsAndCollisions(dt, nowSec, world, player, state, ui.showToast);
-    if(!train.s.active&&!player.onBoat){
+    if(!train.s.active&&!player.onBoat&&!player.truck){
       const p=player.onBike?player.bike.mesh.position:player.mesh.position;
       resolveSolidCollisions(p,player.onBike?.65:.36,world);
       if(!player.swimming&&(player.grounded||player.onBike))p.y=getTerrainHeight(p.x,p.z);
@@ -1059,13 +1108,16 @@ function tickFrame(now) {
 
     const focused = player.mesh.position.distanceTo(train.engine.position)<9&&!player.onBike&&!ui.isModalOpen()?{prompt:'[E]  Drive locomotive'}:!ui.isModalOpen() && !player.onBike && !player.onBoat ? getFocusedInteractable() : null;
     const promptEl = document.getElementById('hud-prompt');
-    if (player.onBoat && world.playableBoat) {
+    if(player.truck){
+      promptEl.textContent=player.truck.name+'   ·   '+Math.round(Math.abs(player.truck.speed)*3.6)+' km/h   ·   WASD drive   Space brake   L lights   V view   E exit';
+      promptEl.classList.remove('hidden');
+    }else if (player.onBoat && world.playableBoat) {
       const boatPos = world.playableBoat.mesh.position;
       const waterObj = world.interactables.find((it) => !it.collected && (it.type === 'buoy' || it.type === 'watchtower_crate') && boatPos.distanceTo(it.position) <= it.radius + 1.5);
       promptEl.textContent = waterObj ? waterObj.prompt : '[E] Disembark Boat | [WASD] Sail | [L] Bow Lamp | [V] Eyes View';
       promptEl.classList.remove('hidden');
     } else if (player.onBike) {
-      promptEl.textContent = '[E] Dismount Bicycle | [L] Headlight | [V] Eyes View';
+      promptEl.textContent = Math.round(Math.abs(player.bike.speed)*3.6)+' km/h   ·   WASD pedal   Space brake   L light   E dismount   M map';
       promptEl.classList.remove('hidden');
     } else if(player.swimming){
       promptEl.textContent='Swim  ·  C dive  /  Space surface  /  V view  ·  '+player.dive.toFixed(1)+' m';

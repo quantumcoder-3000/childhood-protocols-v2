@@ -3,7 +3,7 @@ import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeomet
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {makeSignTexture} from './textures.js';
 const V=T.Vector3, clamp=T.MathUtils.clamp;
-const route=[[-560,405],[-482,405],[-312,367],[-167,334],[-40,319],[76,281],[88,164],
+export const route=[[-560,405],[-482,405],[-312,367],[-167,334],[-40,319],[76,281],[88,164],
  [73,71],[41,-37],[-32,-85],[-145,-129],[-325,-143],[-475,-118],[-601,-48],[-690,89],[-714,280],[-644,393],[-596,405]];
 const path=new T.CatmullRomCurve3(route.map(([x,z])=>new V(x,0,z)),true);
 path.arcLengthDivisions=8192;

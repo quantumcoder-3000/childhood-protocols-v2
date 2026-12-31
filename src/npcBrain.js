@@ -161,7 +161,7 @@ export function updateNPCsAndCollisions(dt, nowSec, world, player, state, showTo
     }
   }
 
-  if(world.train.s.active||player.swimming)return;
+  if(world.train.s.active||player.swimming||player.truck)return;
   // 3. SOLID Player / Bicycle <-> NPC Separation & Reactive Dialogue!
   for (let i = 0; i < npcs.length; i++) {
     const npc = npcs[i];

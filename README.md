@@ -4,19 +4,27 @@ A browser adventure set in a Himalayan valley from 1984 to 1987. The 22 chapters
 
 Based on the [public v1 browser project](https://github.com/quantumcoder-3000/childhood-protocols-1.0-game-2026/tree/609b79dc37425a191b33f86aa48a29210db8da1b/WebPlayable). The original Unreal C++ project remains in v1. This edition uses Three.js and Cannon ES. It retains the v1 textures and Poly Haven HDR environment. The title painting belongs to the menu. Gameplay renders the terrain, forest, people and railway in 3D.
 
-[Play v2.3 on Render](https://childhood-protocols-ii.onrender.com/) · [Rendering and gameplay setup](TECHNICAL.md) · [Asset sources](ASSETS.md)
+[Play v2.4 on Render](https://childhood-protocols-ii.onrender.com/) · [Rendering and gameplay setup](TECHNICAL.md) · [Asset sources](ASSETS.md)
 
 ## Play
 
 Use a desktop browser with WebGL 2 and hardware acceleration. No engine installation is needed. Performance is the starting preset on new devices. Options also offers Balanced and Cinematic, weather type and intensity, sound volume, screen-space ray reflections and camera blur.
 
-## Working villages and Starbase in 2.3
+## Bicycles, village life and industrial transport in 2.4
+
+[Cycle stand](https://childhood-protocols-ii.onrender.com/?visit=cycle) · [High street](https://childhood-protocols-ii.onrender.com/?visit=market) · [Steel flatbed](https://childhood-protocols-ii.onrender.com/?visit=depot) · [Freight lorry](https://childhood-protocols-ii.onrender.com/?visit=freight) · [Crew stop](https://childhood-protocols-ii.onrender.com/?visit=bus) · [North highway](https://childhood-protocols-ii.onrender.com/?visit=highway)
+
+- Press **J** on clear ground to call or dismount the bicycle. **E** borrows one at a stand. Pedal with **W**, steer with **A / D**, brake with **Space**, reverse with **S** and switch on the lamp with **L**.
+- Press **M** to search the atlas. Drag and zoom the map. **Travel** arrives on foot. **Ride bicycle** arrives ready to pedal. **Route** highlights a path to follow on the minimap. Select the destination again to clear it.
+- Use **E** by a truck, **WASD** to drive, **V** to change view and **Space** to stop before leaving with **E**. The crew bus circles the North Cape apron. Press **E** at the bus or its sign for an instant connection to Valley Steel. Truck locations last for the current session and story checkpoints resume after parking.
+
+## Village and factory visits
 
 [Sonapur market](https://childhood-protocols-ii.onrender.com/?visit=sonapur) · [Working fields](https://childhood-protocols-ii.onrender.com/?visit=tractors) · [Steel works](https://childhood-protocols-ii.onrender.com/?visit=works) · [Starbase hangars](https://childhood-protocols-ii.onrender.com/?visit=hangars) · [Workshop floor](https://childhood-protocols-ii.onrender.com/?visit=line)
 
-Use **M** to filter the atlas by villages, farms or industry. Each of the 25 new villages has 20 homes and 24 residents. Look for courtyard trees, market awnings and clotheslines. Walk up to a neighbour and press **E**. The fields have tractor drivers and crop workers. In the reopened mill yard, press **E** at the blue shuttle sign just inside the gate to reach the production line. There are two return stops on the apron outside Bay 02 for Valley Steel and the launch pad.
+Use **M** to filter the atlas by villages, farms or industry. Each of the 25 new villages has 30 homes, 40 residents and 10 service buildings. Look for a school, health centre, post office, panchayat, water works, grain store, dairy, tea house, cycle stand and a local craft or farm business. Look for courtyard trees, market awnings and clotheslines. Walk up to a neighbour and press **E**. The fields have tractor drivers and crop workers. In the reopened mill yard, press **E** at the blue shuttle sign just inside the gate to reach the production line. There are two return stops on the apron outside Bay 02 for Valley Steel and the launch pad.
 
-The 700 new people use shared animated bodies with individual outfit combinations, ages, names and routines. Each tractor follows its own plot and stops for pedestrians. Homes are exterior models. The shuttle travels instantly, and the factory is animated scenery.
+The 1,100 district residents and workers use shared animated bodies with individual outfit combinations, ages, names and routines. Each tractor follows its own plot and stops for pedestrians. Homes are exterior models. The shuttle travels instantly, and the factory is animated scenery.
 
 ## North Cape and the hillside
 

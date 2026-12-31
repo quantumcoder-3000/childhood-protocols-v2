@@ -47,15 +47,15 @@ export function sound(dt,t,p,w,state,keys,paused){
   const rain=w.weather==='snow'?0:wet;
   filter.frequency.setTargetAtTime(swim&&p.dive>.4?164:launch?124:water?711:350+rain*2570,ctx.currentTime,.11);
   level.gain.setTargetAtTime(launch?.48:.028+rain*(storm?.23:.13)+(water?.067:0)+surf*(.077+.048*Math.sin(t*1.25)),ctx.currentTime,.13);
-  const tractor=w.tractorNoise||0,shop=w.shopNoise||0;
+  const tractor=w.tractorNoise||0,shop=w.shopNoise||0,truck=p.truck;
   if(shop>0&&t>stamp){
     stamp=t+1.03;
     hit(491,89,.169,.18*shop);hit(178,54,.242,.14*shop,'triangle',.05);
   }
-  engine.amplitude.setTargetAtTime(p.onBoat?.072:tractor*.098+shop*.041,ctx.currentTime,.06);
-  engine.frequency.setTargetAtTime(p.onBoat?58+motor*6:tractor?47+14*tractor+3*Math.sin(t*29):75,ctx.currentTime,.04);
+  engine.amplitude.setTargetAtTime(p.onBoat?.072:truck?.081:tractor*.098+shop*.041,ctx.currentTime,.06);
+  engine.frequency.setTargetAtTime(p.onBoat?58+motor*6:truck?52+Math.abs(truck.speed)*2.6+3*Math.sin(t*38):tractor?47+14*tractor+3*Math.sin(t*29):75,ctx.currentTime,.04);
   if(w.thunder&&w.thunder!==thunder){thunder=w.thunder;hit(210,37,2.8,.78,'noise',.38);}
-  if(w.train.s.active)return;
+  if(w.train.s.active||truck)return;
   if(swim!==wasWet){wasWet=swim;hit(2300,202,.87,.4);}
   const moving=keys.w||keys.a||keys.s||keys.d;
   step-=dt;

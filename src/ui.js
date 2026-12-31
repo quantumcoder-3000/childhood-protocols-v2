@@ -1,4 +1,5 @@
 import { ITEM_LABELS, QUEST_DESCRIPTIONS, CHAPTER_INFO } from './state.js';
+import {openAtlas,waypoints,drawLots,directions,distanceLabel} from './atlas.js';
 import {paintLines} from './trails.js';
 import { LANDMARKS, getTerrainHeight } from './world.js';
 
@@ -35,7 +36,9 @@ export function createUI(state, world, player, rocket) {
     setTimeout(() => el.remove(), 4800);
   }
 
+  let stopAtlas;
   function closeModal() {
+    stopAtlas?.();stopAtlas=null;modalContent.classList.remove('atlas-modal');
     if (activeInterval) {
       clearInterval(activeInterval);
       activeInterval = null;
@@ -135,7 +138,7 @@ export function createUI(state, world, player, rocket) {
     const h = minimapCanvas.height;
     const cx = w / 2;
     const cy = h / 2;
-    const scale = 1.15;
+    const scale = player.truck?.58:player.onBike?.91:1.15;
 
     const actor = player.onBoat ? world.playableBoat.mesh : (player.onBike ? player.bike.mesh : player.mesh);
     const px = actor.position.x;
@@ -172,6 +175,7 @@ export function createUI(state, world, player, rocket) {
     }
     patch(-591,397,62,5.6,'#ad9273');patch(-635,404,136,2,'#d6d0c4');
 
+    drawLots(minimapCtx,px,pz,scale,170);
     paintLines(minimapCtx,px,pz,scale,170);
     // Dirt Roads & Country Trails
     minimapCtx.strokeStyle = '#6b5a45';
@@ -199,8 +203,9 @@ export function createUI(state, world, player, rocket) {
     minimapCtx.beginPath();
     const [rv1x, rv1z] = toMap(-650, 165);
     const [rv2x, rv2z] = toMap(650, 165);
-    minimapCtx.moveTo(rv1x, rv1z);
-    minimapCtx.lineTo(rv2x, rv2z);
+    for(let x=Math.max(-2600,px-170);x<=Math.min(px+170,2600);x+=5){
+      minimapCtx.lineTo(...toMap(x,165+55*Math.sin(.004*x)));
+    }
     minimapCtx.stroke();
 
     // Steel River Bridge Deck
@@ -240,6 +245,23 @@ export function createUI(state, world, player, rocket) {
     const visit=world.visit;
     const obj=visit?.id==='mill'?{x:269,z:-164}:
       visit?.id==='coast'||visit?.id==='apron'?{x:6,z:-48462}:visit||getQuestObjectiveCoords();
+    if(world.itinerary){
+      const pin=world.itinerary.to;
+      if(Math.hypot(pin.x-px,pin.z-pz)<4){showToast('Reached '+pin.name);world.itinerary=null;}
+      else{
+        const now=performance.now();
+        if(!world.itinerary.last||now-world.itinerary.last>850){
+          world.itinerary=directions({x:px,z:pz},pin)||world.itinerary;
+          world.itinerary.last=now;
+        }
+        minimapCtx.beginPath();minimapCtx.lineWidth=3.6;minimapCtx.strokeStyle='#ffcf57';
+        for(const q of world.itinerary.path)minimapCtx.lineTo(...toMap(q.x,q.z));
+        minimapCtx.stroke();
+      }
+    }
+    const routeBar=document.getElementById('routebar');
+    routeBar.hidden=!world.itinerary;
+    if(world.itinerary)routeBar.textContent=world.itinerary.to.name+'  ·  '+distanceLabel(world.itinerary.length);
     const [ox, oz] = toMap(obj.x, obj.z);
     const dist = Math.hypot(ox, oz);
     const maxR = cx - 10;
@@ -267,154 +289,33 @@ export function createUI(state, world, player, rocket) {
   }
 
   // --- Interactive World Atlas Map & Waypoints [M] (100 km region) ---
-  function openMapModal() {
-    const buttons = LANDMARKS.map(
-      (lm) => `<button class="action-btn" data-tp="${lm.id}" title="${lm.desc || ''}">${lm.name}</button>`
-    ).join('');
-    openModal(`
-      <div class="modal-header">
-        <h2>VALLEY ATLAS · 100 × 100 KM</h2>
-        <button class="close-btn" id="m-close">[ESC] CLOSE</button>
-      </div>
-      <div style="display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start;">
-        <canvas id="world-atlas-canvas" width="380" height="380" style="border:2px solid rgba(226,206,170,0.6); border-radius:6px; background:#142018; flex-shrink:0;"></canvas>
-        <div style="flex:1; min-width:240px;">
-          <div class="atlas-tabs" role="group" aria-label="Destinations">
-            <button class="action-btn" data-route="all" aria-pressed="true">All</button>
-            <button class="action-btn" data-route="village" aria-pressed="false">Villages</button>
-            <button class="action-btn" data-route="farm" aria-pressed="false">Farms</button>
-            <button class="action-btn" data-route="factory" aria-pressed="false">Industry</button>
-          </div>
-          <div style="max-height:310px; overflow-y:auto;">${buttons}</div>
-        </div>
-      </div>
-    `);
-    document.getElementById('m-close').onclick = closeModal;
-
-    const tabs=modalContent.querySelectorAll('[data-route]');
-    for(const tab of tabs)tab.onclick=()=>{
-      for(const t of tabs)t.setAttribute('aria-pressed',String(t===tab));
-      const category=tab.dataset.route;
-      for(const b of modalContent.querySelectorAll('[data-tp]')){
-        const id=b.dataset.tp;
-        const route=/^(gaon|settle|sonapur|village)/.test(id)?'village':
-          ['fields','tractors','windmill'].includes(id)?'farm':
-          ['coast','hangars','line','apron','mill','works'].includes(id)?'factory':'other';
-        b.hidden=category!=='all'&&route!==category;
+  function openMapModal(){
+    if(world.train.s.active)return;
+    openModal('');
+    modalContent.classList.add('atlas-modal');
+    const position=player.onBoat?world.playableBoat.mesh.position:player.onBike?player.bike.mesh.position:player.mesh.position;
+    const origin={x:position.x,z:position.z};
+    stopAtlas=openAtlas(modalContent,waypoints(LANDMARKS),origin,world.itinerary,(p,mode,proposal)=>{
+      if(mode==='route'){
+        world.itinerary=world.itinerary?.to.id===p.id?null:proposal;
+        closeModal();showToast(world.itinerary?'Follow the gold line to '+p.name:'Route cleared');return;
       }
-      modalContent.querySelector('[data-tp]').parentElement.scrollTop=0;
-    };
-    const atlas = document.getElementById('world-atlas-canvas');
-    const actx = atlas.getContext('2d');
-    const aw = atlas.width, ah = atlas.height;
-    const toAtlas = (wx, wz) => [aw / 2 + wx * 0.16, ah / 2 + wz * 0.16];
-
-    // Terrain contour backdrop
-    actx.fillStyle = '#253823';
-    actx.fillRect(0, 0, aw, ah);
-    // Outer Snowy Mountain Range ring
-    actx.strokeStyle = '#c8d4de';
-    actx.lineWidth = 20;
-    actx.beginPath();
-    actx.arc(aw / 2, ah / 2, 175, 0, Math.PI * 2);
-    actx.stroke();
-    actx.strokeStyle = '#4e544c';
-    actx.lineWidth = 26;
-    actx.beginPath();
-    actx.arc(aw / 2, ah / 2, 152, 0, Math.PI * 2);
-    actx.stroke();
-
-    // Winding River & Glacial Lake
-    actx.strokeStyle = '#1d5675';
-    actx.lineWidth = 10;
-    actx.beginPath();
-    for (let wx = -900; wx <= 900; wx += 40) {
-      const wz = 165 + Math.sin(wx * 0.004) * 55;
-      const [ax, az] = toAtlas(wx, wz);
-      if (wx === -900) actx.moveTo(ax, az); else actx.lineTo(ax, az);
-    }
-    actx.stroke();
-
-    const [lx, lz] = toAtlas(-52, 68);
-    actx.fillStyle = '#1d5675';
-    actx.beginPath();
-    actx.ellipse(lx, lz, 11, 8, 0, 0, Math.PI * 2);
-    actx.fill();
-
-    // Clean, non-overlapping Atlas Labels (grouped village + spaced outer landmarks)
-    actx.save();actx.translate(aw/2,ah/2);paintLines(actx,0,0,.16,1240);actx.restore();
-    const atlasPins = [
-      { x: 0, z: 0, label: 'Childhood Village' },
-      { x: -46, z: 54, label: 'Lake Boat Dock' },
-      { x: 92, z: -68, label: 'Observatory' },
-      { x: 135, z: 168, label: 'Watchtower' },
-      { x: -412, z: -328, label: 'Pine Waterfall' },
-      { x: -548, z: 405, label: 'Railway Cryo Depot' },
-      { x: 452, z: 312, label: 'Windmill Farm' },
-      { x: 260, z: -205, label: 'Old steel works' },
-      { x: 620, z: 635, label: 'Harvest plain' },
-      { x: 632, z: -468, label: 'Temple Ruins' },
-      { x: -355, z: -765, label: 'Glacier Radio Peak' },
-      { x: 0, z: 165, label: 'River Bridge' },
-    ];
-    for (const pin of atlasPins) {
-      const [px, pz] = toAtlas(pin.x, pin.z);
-      actx.fillStyle = '#ffbe45';
-      actx.beginPath();
-      actx.arc(px, pz, 4.5, 0, Math.PI * 2);
-      actx.fill();
-      actx.fillStyle = '#eef5ee';
-      actx.font = '10px Consolas, monospace';
-      const rightSide = px > aw * 0.65;
-      actx.textAlign = rightSide ? 'right' : 'left';
-      actx.fillText(pin.label, rightSide ? px - 7 : px + 7, pz + 3);
-    }
-    actx.textAlign = 'left';
-
-
-    actx.fillStyle='#0d211ef0';actx.fillRect(6,6,101,115);
-    actx.fillStyle='#f4cf98';actx.fillText('100 km region',13,21);
-    for(const p of LANDMARKS){
-      actx.fillStyle='#ffbf5e';actx.fillRect(55+p.x*.00093,68+p.z*.00093,4,4);
-    }
-    actx.fillStyle='#64facd';actx.fillRect(54+player.mesh.position.x*.00093,67+player.mesh.position.z*.00093,5,5);
-    // Live Player marker
-    const actor = player.onBoat ? world.playableBoat.mesh : (player.onBike ? player.bike.mesh : player.mesh);
-    const [plx, plz] = toAtlas(actor.position.x, actor.position.z);
-    actx.fillStyle = '#6eff9c';
-    actx.beginPath();
-    actx.arc(plx, plz, 6, 0, Math.PI * 2);
-    actx.fill();
-
-    modalContent.querySelectorAll('[data-tp]').forEach((btn) => {
-      btn.onclick = () => {
-        const lm = LANDMARKS.find((l) => l.id === btn.dataset.tp);
-        if (lm) {
-          if(lm.id==='swim'&&player.carriedItem){showToast('Set the load down before swimming.');return;}
-          if(lm.id==='swim')player.onBike=false;
-          player.swimming=false;player.dive=0;player.verticalVel=0;player.grounded=true;
-          player.camYaw=lm.yaw??(lm.id==='station'?Math.PI:0);player.camPitch=lm.pitch??.16;
-          player.mesh.rotation.set(0,player.camYaw+Math.PI,0);
-          player.bike.yaw=player.camYaw+Math.PI;
-          const tz = lm.id==='lake' ? 46.3 : lm.z + 3.5;
-          const y = lm.id==='swim'?-1.55:getTerrainHeight(lm.x, tz);
-          if (player.onBoat) {
-            player.onBoat = false;
-            player.mesh.visible = !player.isFirstPerson;
-          }
-          if (player.onBike) {
-            player.bike.speed = 0;
-            player.bike.mesh.rotation.set(0, player.bike.yaw, 0);
-            player.bike.mesh.position.set(lm.x, y, tz);
-          } else {
-            player.mesh.position.set(lm.x, y, tz);
-          }
-          if(world.visit)world.visit=lm;
-          showToast(`Traveled to ${lm.name}`);
-          closeModal();
-        }
-      };
-    });
+      if((mode==='cycle'||p.id==='swim')&&player.carriedItem){
+        showToast('Put your load down first.');closeModal();return;
+      }
+      if(player.isStargazing||rocket.cameraMode!=='normal'){closeModal();showToast('Leave the current view before travelling.');return;}
+      world.motor.leave(true);
+      player.swimming=false;player.dive=0;player.verticalVel=0;player.grounded=true;
+      player.camYaw=p.yaw??(p.id==='station'?Math.PI:0);player.camPitch=p.pitch??.16;
+      player.mesh.rotation.set(0,player.camYaw+Math.PI,0);
+      player.onBoat=player.onBike=false;player.bike.speed=world.playableBoat.speed=0;
+      player.mesh.visible=!player.isFirstPerson;
+      player.mesh.position.set(p.x,p.id==='swim'?-1.55:getTerrainHeight(p.x,p.z),p.z);
+      if(mode==='cycle'&&world.cycles.mount(player.mesh.position,player.camYaw+Math.PI))state.rodeBike=true;
+      if(world.visit)world.visit=p;
+      world.itinerary=null;closeModal();
+      showToast(player.onBike?'Cycling · '+p.name:mode==='cycle'?'Arrived on foot · Press J on clear ground':p.name);
+    },closeModal);
   }
 
   // --- Blueprint Notebook [B] ---

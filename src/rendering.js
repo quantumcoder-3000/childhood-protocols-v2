@@ -99,11 +99,13 @@ export function groundMaterial(tex,sky,road=false,trails=null){
       }
       vec2 rel=g-trailCentre;
       if(max(abs(rel.x),abs(rel.y))<511.){
-        vec2 r=texture2D(trailMap,.5+(rel+vec2(grit-.5,detail-.5)*.37)/1024.).rg;
+        vec3 r=texture2D(trailMap,.5+(rel+vec2(grit-.5,detail-.5)*.11)/1024.).rgb;
         float margin=1.-smoothstep(268.,509.,max(abs(rel.x),abs(rel.y)));
         track=smoothstep(.13,.79,r.r+.32*(detail-.5))*margin*(1.-bank);
         vec3 trail=mix(soil*vec3(1.52,1.32,1.11),stone*.78,.13+.32*grit);
-        base=mix(base,trail*(1.-r.g*(.21+.26*wet))*(.9+.28*detail),track);
+        vec3 tar=vec3(.103,.102,.097)*(.68+grit*.38+detail*.28+macro*.21)*(1.-.41*wet);
+        tar=mix(tar,vec3(.8,.72,.48)*(.78+.2*detail),smoothstep(.1,.79,r.g));
+        base=mix(base,mix(trail*(1.-r.g*(.21+.26*wet))*(.9+.28*detail),tar,smoothstep(.05,.44,r.b)),track);
       }
       if(abs(wp.x-260.)<16. && wp.z>-170. && wp.z<-86.){
         float path=abs(wp.x-260.-.9*sin(wp.z*.12));

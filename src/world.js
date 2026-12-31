@@ -163,13 +163,13 @@ function terrain(x,z) {
   if(Math.abs(x)<6&&z>194&&z<=215)h=Math.min(h,0);
   if(Math.abs(x)<900&&riverDist<22)h=Math.min(h,-3.85+3.5*(riverDist/22)**2);
   if(lakeDist<31)h=Math.min(h,-5.9+5.85*(lakeDist/31)**2);
-  return districtLevel(x,z,gradeRoad(x,z,h+mountain(x,z)));
+  return districtLevel(x,z,gradeRoad(x,z,h+mountain(x,z),settlements));
 }
 
-export function resolveSolidCollisions(pos, entR, world) {
+export function resolveSolidCollisions(pos, entR, world,ignore=null) {
   for(let pass=0;pass<3;pass++){
     const x=pos.x,z=pos.z;
-    solveContacts(pos,entR,world);
+    solveContacts(pos,entR,world,ignore);
     if(Math.abs(x-pos.x)+Math.abs(z-pos.z)<.0001)break;
   }
 }
@@ -190,7 +190,7 @@ export function contactsGrid(){
   return {near:p=>buckets.get(key(Math.floor(p.x/32),Math.floor(p.z/32)))||[],
     add:c=>change(c,true),delete:c=>change(c,false)};
 }
-function solveContacts(pos,entR,world){
+function solveContacts(pos,entR,world,ignore){
   if(world.treeSolids)for(const tree of world.treeIndex?world.treeIndex.near(pos):world.treeSolids){
     const dx=pos.x-tree.x,dz=pos.z-tree.z;
     if(Math.abs(dx)>2||Math.abs(dz)>2)continue;
@@ -198,6 +198,7 @@ function solveContacts(pos,entR,world){
     if(len<r){pos.x+=len?dx*(r-len)/len:r;pos.z+=len?dz*(r-len)/len:0;}
   }
   for(const c of world.wallIndex?world.wallIndex.near(pos):world.solidColliders){
+    if(c===ignore)continue;
     if(c.label==='Bridge Guardrail'&&pos.y<1.6)continue;
     if(Math.abs(c.x-pos.x)+Math.abs(c.z-pos.z)>2*((c.hw||c.r)+(c.hd||0)+entR))continue;
     if (c.type === 'circle') {

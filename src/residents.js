@@ -1,12 +1,12 @@
 import * as T from 'three';
 import {mill,pad} from './regions.js';
-import {hamlets,assembly,tractorFields} from './hamlets.js';
+import {hamlets,assembly,tractorFields,services} from './hamlets.js';
 import {plots} from './rural.js';
 import {createHumanCharacter} from './characters.js';
 
 const women='Asha Meera Rupa Shanti Tara Bina Sarita Anu Reena Pooja Kavita Nisha Jaya Maya Rekha Lata Anjali Sunita Radha Kiran'.split(' ');
 const men='Ravi Ajay Anil Rahul Nikhil Suresh Hari Arun Rajesh Mohan Raju Arjun Pranav Manoj Amit Kumar Ramesh Dev Shyam Anup'.split(' ');
-const families='Roy Das Mandal Singh Sharma Rao Bose Majhi Khan Patel Devi Nair Ghosh Saha Sen Joshi Jana Yadav Pal Kumari Gupta Naik Ali Verma Biswas Shah Dasgupta Dutta Jha Barman Sethi Prasad Kundu Reddy Yasin'.split(' ');
+const families='Roy Das Mandal Singh Sharma Rao Bose Majhi Khan Patel Devi Nair Ghosh Saha Sen Joshi Jana Yadav Pal Kumari Gupta Naik Ali Verma Biswas Shah Dasgupta Dutta Jha Barman Sethi Prasad Kundu Reddy Yasin Kapoor Mishra Menon Malik Batra Patil Ghosal Thakur Gill Bosekar Panda Mondal Ray Khanna Iyer'.split(' ');
 const roles={
   carry:['Porter','The morning market is just down this lane.'],
   sell:['Produce seller','Fresh chillies and greens came in at sunrise.'],
@@ -82,6 +82,25 @@ for(const bay of [-80,0,80]){
 person(bays,-3,45,'crew',-47,0);
 person(bays,3,45,'crew',47,0);
 
+// Town staff all stand on the public side of their counters. The service lanes
+// remain clear for pedestrians and cyclists.
+for(const s of services){
+  person(s.v,s.side*68.72,s.z-s.v.z,s.task,0,0,s.side*Math.PI/2);
+  Object.assign(residents.at(-1),{job:s.job,line:s.line,workplace:s.name});
+  if([0,1,2,5,6,7].includes(s.j)){
+    const [job,task,line]=({
+      0:['School attendant','sweep','The school bell rings at eight.'],
+      1:['Pharmacist','inspect','The next delivery comes from the district hospital.'],
+      2:['Post carrier','carry','My round covers both of the outer lanes.'],
+      5:['Warehouse porter','carry','These sacks came from the harvest plain.'],
+      6:['Milk collector','carry','I collect the empty cans and bring them back here.'],
+      7:['Bicycle repairer','fit','The dynamo powers your light at night.']
+    })[s.j];
+    person(s.v,s.side*(task==='carry'?66.5:68.72),s.z-s.v.z+4.36,task,0,task==='carry'?9:0,s.side*Math.PI/2);
+    Object.assign(residents.at(-1),{job,line,workplace:s.name});
+  }
+}
+
 // Profiles are persistent. Only initialise nearby skinned meshes, at most two per frame.
 export function population(scene,world,height,resolve){
   const live=new Map(),walking=residents.filter(p=>p.tractor===null);
@@ -94,7 +113,7 @@ export function population(scene,world,height,resolve){
     const npc={id:'local'+p.id,worker:true,profile:p,name:p.name,line:p.line,bumpCooldown:0,stateTimer:0,
       pos,rig,phase:p.id*.89,forward:p.id%3!==0,anchor:!p.dx&&!p.dz,stall:0};
     npc.target={type:'citizen',id:npc.id,position:pos,radius:2.32,name:p.name,npcObj:npc,mesh:rig.root,
-      prompt:'[E] '+p.name+' · '+p.job};
+      prompt:'[E] '+p.name+' · '+p.job+(p.workplace?' • '+p.workplace:'')};
     live.set(p.id,npc);world.npcs.push(npc);world.interactables.push(npc.target);
   }
   function detach(n){
@@ -111,7 +130,7 @@ export function population(scene,world,height,resolve){
       queue=walking.filter(r=>!live.has(r.id)&&Math.abs(p.x-r.x)<138&&Math.abs(p.z-r.z)<138&&distance(r)<72)
         .sort((a,b)=>distance(b)-distance(a));
     }
-    for(let j=0;j<2&&queue.length&&live.size<36;j++)attach(queue.pop());
+    for(let j=0;j<2&&queue.length&&live.size<44;j++)attach(queue.pop());
     for(const n of live.values()){
       const {profile:r,rig,pos}=n,near=pos.distanceToSquared(p)<22*22;
       rig.detail(near);
