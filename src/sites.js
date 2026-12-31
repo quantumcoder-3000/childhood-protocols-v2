@@ -52,7 +52,7 @@ function streamMesh(group,name,mats,y=0){
     })();return busy;
   };
 }
-function batch(group){
+export function batch(group){
   const bins=new Map();
   function piece(mat,geo,x,y,z,rz=0,rx=0,ry=0){
     geo.rotateZ(rz);geo.rotateX(rx);geo.rotateY(ry);geo.translate(x,y,z);
@@ -205,8 +205,8 @@ export function sites(scene,tex,box,circle){
       obstacle(s*24,40,36,.68);obstacle(s*6,40,1.16,1.16);
     }
     block(iron,0,4.24,40,13,.4,.65);
-    sign('VALLEY STEEL WORKS','PLANT 03    /    CLOSED',0,4.85,40.42,7.6,'#541e16');
-    sign('FUTURE SITE','ROCKET FACTORY',9,1.69,40.42,3.67,'#123f43');
+    sign('VALLEY STEEL WORKS','PLANT 03    /    YARD OPEN',0,4.85,40.42,7.6,'#541e16');
+    sign('STARBASE','SHUTTLE AT GATE',9,1.69,40.42,3.67,'#123f43');
     sign('MILL  3','NO ENTRY',0,5.32,16.12,4.61,'#623722');
     finish();
   }

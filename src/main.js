@@ -177,6 +177,8 @@ function stream(t,initial=false){
     const d=camera.position.distanceTo(base.position);base.visible=d<510;kit.visible=d<(quality.value==="lite"?46:92);
   }
   for(const npc of world.npcs)npc.rig.root.visible=npc.pos.distanceToSquared(camera.position)<122**2;
+  world.towns(camera.position);
+  world.workshops(camera.position,t);
   world.rural(camera.position,t);
   world.sites(camera.position,t);
   const feet=player.mesh.position;
@@ -353,9 +355,9 @@ export async function start(saved,driveFirst=false,visit=null) {
   else {
     const stop=world.visit,z=stop.z+3.5;
     state.setDateAndTime(1984,6,14,15.7);
-    player.camYaw=stop.yaw;player.camPitch=stop.pitch;
+    player.camYaw=stop.yaw??0;player.camPitch=stop.pitch??.12;
     player.mesh.position.set(stop.x,getTerrainHeight(stop.x,z),z);
-    player.mesh.rotation.set(0,stop.yaw+Math.PI,0);
+    player.mesh.rotation.set(0,player.camYaw+Math.PI,0);
     player.grounded=true;
     await world.sites(player.mesh.position);
   }
@@ -498,6 +500,16 @@ function handleInteract() {
   const target = getFocusedInteractable();
   if (!target) return;
 
+  if(target.type==='shuttle'){
+    if(player.carriedItem){ui.showToast('Set down your load before boarding.');return;}
+    const stop=districts.find(d=>d.id===target.destination),z=stop.z+3.5;
+    player.swimming=false;player.dive=0;player.verticalVel=0;player.grounded=true;
+    player.camYaw=stop.yaw;player.camPitch=stop.pitch;
+    player.mesh.position.set(stop.x,getTerrainHeight(stop.x,z),z);
+    player.mesh.rotation.y=stop.yaw+Math.PI;
+    ui.showToast('Crew shuttle · '+stop.name);
+    return;
+  }
   if(target.type==='survey'){
     ui.showToast(target.note);return;
   }

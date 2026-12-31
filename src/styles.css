@@ -696,3 +696,8 @@ html, body {
 #devstats{top:12vh;right:auto;left:30vw}
 #options label{gap:15px}
 @media(max-width:780px){#quick{top:2vh}#quick button{font-size:11px;padding:6px 8px}#climate span{display:none}}
+
+.atlas-tabs{display:flex;flex-wrap:wrap;margin-bottom:10px;border-bottom:1px solid #95846966;padding-bottom:8px}
+.atlas-tabs .action-btn{border-color:transparent;background:transparent;padding:7px 9px}
+.atlas-tabs .action-btn[aria-pressed=true]{background:#efc480;color:#23251f}
+[data-tp][hidden]{display:none}

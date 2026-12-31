@@ -347,20 +347,33 @@ export function valleyAir(composer,camera,quality){
 }
 
 export function meadow(scene,world,height,landmarks){
+  // Fine lawn, oat tufts, broad hillside grass, dry spikes, sedge and bent grass.
+  const variants=[
+    [12,.74,.70,.85,[.38,.58,.17]],[9,1.19,.6,1.08,[.54,.59,.22]],
+    [8,1,1.57,1.39,[.29,.46,.13]],[10,1.14,.85,.8,[.63,.49,.23]],
+    [11,1.16,1.06,.68,[.35,.55,.21]],[12,.83,1.1,1.52,[.48,.57,.17]]
+  ].map(([count,length,width,bend,tint],kind)=>{
   const pos=[],colors=[];
-  for(let i=0;i<11;i++){
-    const a=i*2.4,spread=.054+.119*((i*7)%11)/10;
-    const x=spread*Math.cos(a),z=spread*Math.sin(a),h=.17+.31*((i*13)%11)/10;
-    const u=.015*Math.sin(a),v=.015*Math.cos(a);
+  for(let i=0;i<count;i++){
+    const a=i*2.4+kind*.56,spread=.054+.119*((i*7)%11)/10;
+    const x=spread*Math.cos(a),z=spread*Math.sin(a),h=length*(.17+.31*((i*13)%11)/10);
+    const u=width*.015*Math.sin(a),v=width*.015*Math.cos(a);
     const l=[x-u,0,z+v],r=[x+u,0,z-v],lm=[x*1.17-u*.66,h*.6,z*1.17+v*.66],rm=[x*1.17+u*.66,h*.6,z*1.17-v*.66];
-    pos.push(...l,...lm,...r,...lm,...rm,...r,...lm,x*(1.55+.66*Math.sin(i)),h,z*(1.8+.7*Math.cos(3*i)),...rm);
-    const root=[.051,.079,.018],mid=i%4?[.39,.54,.156]:[.58,.51,.196];
+    pos.push(...l,...lm,...r,...lm,...rm,...r,...lm,x*(1+bend*(.55+.66*Math.sin(i))),h,z*(1+bend*(.8+.7*Math.cos(3*i))),...rm);
+    const root=[.051,.079,.018],mid=i%4?tint:[.58,.51,.196];
     colors.push(...root,...mid,...root,...mid,...mid,...root,...mid,.72,.82,.26,...mid);
+    if((kind===1||kind===3)&&i%3===1){
+      const seed=[.84,.73,.38],tip=pos.slice(-6,-3);
+      pos.push(tip[0]-.017,h-.025,tip[2],tip[0]+.017,h-.025,tip[2],tip[0]+x*.24,h+.117,tip[2]+z*.24);
+      colors.push(...seed,...seed,...seed);
+    }
   }
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   geo.computeVertexNormals();
+  return geo;
+  });
   const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
   mat.onBeforeCompile=s=>{
     s.uniforms.clock=world.skyUniforms.uTime;s.uniforms.sun=world.skyUniforms.sunDir;s.uniforms.day=world.skyUniforms.sunGlow;
@@ -393,7 +406,8 @@ export function meadow(scene,world,height,landmarks){
       if(!active.has(id)){
         let seed=Math.imul(i,738391)^Math.imul(j,247193)^643;
         const rand=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
-        const mesh=new T.InstancedMesh(geo,mat,512);mesh.userData={x:i,z:j};
+        const kind=Math.abs(seed^(seed>>>11))%variants.length;
+        const mesh=new T.InstancedMesh(variants[kind],mat,512);mesh.userData={x:i,z:j};
         let n=0;
         for(let a=0;a<185;a++){
           const gx=(i+rand())*16,gz=(j+rand())*16;

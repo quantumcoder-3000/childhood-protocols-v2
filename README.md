@@ -4,15 +4,23 @@ A browser adventure set in a Himalayan valley from 1984 to 1987. The 22 chapters
 
 Based on the [public v1 browser project](https://github.com/quantumcoder-3000/childhood-protocols-1.0-game-2026/tree/609b79dc37425a191b33f86aa48a29210db8da1b/WebPlayable). The original Unreal C++ project remains in v1. This edition uses Three.js and Cannon ES. It retains the v1 textures and Poly Haven HDR environment. The title painting belongs to the menu. Gameplay renders the terrain, forest, people and railway in 3D.
 
-[Play v2.2 on Render](https://childhood-protocols-ii.onrender.com/) · [Rendering and gameplay setup](TECHNICAL.md) · [Asset sources](ASSETS.md)
+[Play v2.3 on Render](https://childhood-protocols-ii.onrender.com/) · [Rendering and gameplay setup](TECHNICAL.md) · [Asset sources](ASSETS.md)
 
 ## Play
 
 Use a desktop browser with WebGL 2 and hardware acceleration. No engine installation is needed. Performance is the starting preset on new devices. Options also offers Balanced and Cinematic, weather type and intensity, sound volume, screen-space ray reflections and camera blur.
 
-## New places in 2.2
+## Working villages and Starbase in 2.3
 
-[North Cape rocket base](https://childhood-protocols-ii.onrender.com/?visit=coast) · [Pad access](https://childhood-protocols-ii.onrender.com/?visit=apron) · [Beach](https://childhood-protocols-ii.onrender.com/?visit=shore) · [Abandoned factory](https://childhood-protocols-ii.onrender.com/?visit=mill)
+[Sonapur market](https://childhood-protocols-ii.onrender.com/?visit=sonapur) · [Working fields](https://childhood-protocols-ii.onrender.com/?visit=tractors) · [Steel works](https://childhood-protocols-ii.onrender.com/?visit=works) · [Starbase hangars](https://childhood-protocols-ii.onrender.com/?visit=hangars) · [Workshop floor](https://childhood-protocols-ii.onrender.com/?visit=line)
+
+Use **M** to filter the atlas by villages, farms or industry. Each of the 25 new villages has 20 homes and 24 residents. Look for courtyard trees, market awnings and clotheslines. Walk up to a neighbour and press **E**. The fields have tractor drivers and crop workers. In the reopened mill yard, press **E** at the blue shuttle sign just inside the gate to reach the production line. There are two return stops on the apron outside Bay 02 for Valley Steel and the launch pad.
+
+The 700 new people use shared animated bodies with individual outfit combinations, ages, names and routines. Each tractor follows its own plot and stops for pedestrians. Homes are exterior models. The shuttle travels instantly, and the factory is animated scenery.
+
+## North Cape and the hillside
+
+[North Cape rocket base](https://childhood-protocols-ii.onrender.com/?visit=coast) · [Pad access](https://childhood-protocols-ii.onrender.com/?visit=apron) · [Beach](https://childhood-protocols-ii.onrender.com/?visit=shore) · [Old factory gate](https://childhood-protocols-ii.onrender.com/?visit=mill)
 
 Select **Visit base**, **Visit beach** or **Visit factory** in those links for a free-exploration session. Story checkpoints are disabled while visiting. Return to the [main game](https://childhood-protocols-ii.onrender.com/) to continue your save. All four destinations are also on the story atlas. The new coastal rocket is scenery. Chapter 22 retains its original playable launch. The former steel mill has a yard to explore and a notice about the future rocket factory. Its closed workshops have no production gameplay yet.
 

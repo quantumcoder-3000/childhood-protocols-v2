@@ -1,4 +1,9 @@
 import {gradeRoad,trailTexture} from './trails.js';
+import { neighbourhood } from './neighbourhood.js';
+import { workshops } from './workshops.js';
+import { tractors } from './tractors.js';
+import { population } from './residents.js';
+import { assembly } from './hamlets.js';
 import { sites } from './sites.js';
 import { rural } from './rural.js';
 import { wildlife } from './life.js';
@@ -14,7 +19,7 @@ import { createHumanCharacter } from './characters.js';
 
 import {districts,settlements,districtLevel,platform,pad,reserved} from './regions.js';
 export const LANDMARKS = [
-  ...districts,
+  ...districts.filter(l=>!l.id.startsWith('gaon')),
   { id: 'village', name: 'Village of Childhood (Center)', x: 0, z: 0, desc: 'Your 1980s rural hometown, shops & neighbors' },
   { id: 'lake', name: 'Ch.1-2: Glacial Lake & Playable Boat Pier', x: -46, z: 52, desc: 'Board Wooden Motorboat & sail to Floating Signal Buoy' },
   { id: 'overlook', name: 'Ch.3: Hilltop Overlook', x: 72, z: -58, desc: 'Elevated stone terrace for 1984 stargazing' },
@@ -35,6 +40,7 @@ export const LANDMARKS = [
   { id: 'launchpad', name: 'Ch.22: Rocket Launch Pad', x: 18, z: -34, desc: 'Concrete pad for the 02:50 AM 1987 ignition' },
 ];
 
+LANDMARKS.push(...districts.filter(l=>l.id.startsWith('gaon')));
 export const CONSTELLATIONS = [
   { id: 'Orion_Belt', label: 'Orion Belt (Blueprint: Aerodynamic Fin)', blueprint: 'BP_AerodynamicFin', dir: new THREE.Vector3(0.55, 0.58, 0.60).normalize() },
   { id: 'Cassiopeia_Arc', label: 'Cassiopeia (Blueprint: Telemetry Optics)', blueprint: 'BP_TelemetryOptics', dir: new THREE.Vector3(-0.48, 0.62, 0.62).normalize() },
@@ -49,6 +55,7 @@ export function boatChannel(x,z){
 export const field=heightField(terrain);
 export function getTerrainHeight(x,z){
   const y=field.sample(x,z);
+  if(Math.abs(x-assembly.x)<140&&Math.abs(z-assembly.z)<77)return 4.065;
   if(x>=474&&x<=766&&z>=474&&z<=714&&Math.abs(x-500-Math.round((x-500)/60)*60)<26&&Math.abs(z-501-Math.round((z-501)/62)*62)<27)return 5.06;
   if(Math.abs(x-260)<44.5&&Math.abs(z+179.5)<14)return 9.035;
   if(x>=-35&&x<=45&&Math.abs(z-pad.z)<=45)return pad.y+.085;
@@ -1169,11 +1176,15 @@ export function createWorld(scene, physWorld) {
   world.groveAnchors=districts;
   world.interactables.push(
     {id:'millSign',type:'survey',prompt:'[E] Read redevelopment notice',radius:4,position:new THREE.Vector3(269,9,-164),
-      note:'Valley Steel Works • Closed. This yard is reserved for the future rocket factory.'},
+      note:'Valley Steel Works • Crews have reopened the yard. Find the shuttle inside the west gate.'},
     {id:'capeSign',type:'survey',prompt:'[E] Read North Cape directory',radius:4,position:new THREE.Vector3(6,4,-48462),
       note:'Pad 01 ahead • Tank farm to the left • Shore access around the east side of the tower.'});
   world.sites=sites(scene,tex,addBoxCollider,addCircleCollider);
   world.rural=rural(scene,world,tex,getTerrainHeight,addBoxCollider,addDetailedBuilding,citizenSpecs);
+  world.towns=neighbourhood(scene,tex,addBoxCollider,addCircleCollider);
+  world.workshops=workshops(scene,world,tex,addBoxCollider,addCircleCollider);
+  world.tractors=tractors(scene,world);
+  world.population=population(scene,world,getTerrainHeight,resolveSolidCollisions);
   world.wildlife=wildlife(scene,world,getTerrainHeight,field.sample);
   for (let i = 0; i < citizenSpecs.length; i++) {
     const sp = citizenSpecs[i];

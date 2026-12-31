@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { makeSignTexture } from './textures.js';
+import {tractorFields} from './hamlets.js';
 import { settlements } from './regions.js';
 const V=T.Vector3;
 export const crops=[
@@ -146,7 +147,8 @@ export function rural(scene,world,tex,height,box,building,citizens){
     sign(name.toUpperCase(),'PLOT  '+String(i+1).padStart(2,'0')+'     /     0.69 AC',x,6.26,z+27,2.58);
     const item={id:'field'+i,type:'crop',name,prompt:'[E] Gather '+name.toLowerCase(),position:new V(x,5,z+26.9),radius:3.45};
     world.interactables.push(item);
-    fields.push({p,item});
+    fields.push({p,item,worked:tractorFields.includes(i)});
+    box(x,z+27,.19,.19,0,'Crop sign');
   }
   for(const x of [458,620,782]){
     const z=x===620?457:717;
@@ -197,7 +199,10 @@ export function rural(scene,world,tex,height,box,building,citizens){
           for(let k=0;k<count;k++){
             const a=k%rows,b=Math.floor(k/rows);
             o.position.set(p.x-25.5+a*step+.085*Math.cos(k*14),5.045,p.z-25.5+b*step+.16*Math.sin(k*28));
-            o.rotation.y=4.1*k;o.scale.set(step,.81+.2*Math.sin(k*39),step);
+            o.rotation.y=4.1*k;
+            const rowDist=Math.abs(Math.hypot(o.position.x-p.x,Math.max(0,Math.abs(o.position.z-p.z)-13))-8);
+            const stubble=f.worked&&rowDist<2.1;
+            o.scale.set(step,stubble?.06:.81+.2*Math.sin(k*39),step);
             o.updateMatrix();m.setMatrixAt(k,o.matrix);
           }
           m.receiveShadow=true;group.add(m);

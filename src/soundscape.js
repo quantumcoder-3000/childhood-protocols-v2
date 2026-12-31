@@ -1,5 +1,5 @@
 // Event-driven Web Audio Foley. All effects are synthesized locally.
-let ctx,bus,noise,ambience,filter,level,step=0,wasWet=false,lastCall=0,thunder,engine;
+let ctx,bus,noise,ambience,filter,level,step=0,wasWet=false,lastCall=0,stamp=0,thunder,engine;
 export function unlock(){
   if(!window.AudioContext)return;
   if(ctx){ctx.resume();return;}
@@ -47,8 +47,13 @@ export function sound(dt,t,p,w,state,keys,paused){
   const rain=w.weather==='snow'?0:wet;
   filter.frequency.setTargetAtTime(swim&&p.dive>.4?164:launch?124:water?711:350+rain*2570,ctx.currentTime,.11);
   level.gain.setTargetAtTime(launch?.48:.028+rain*(storm?.23:.13)+(water?.067:0)+surf*(.077+.048*Math.sin(t*1.25)),ctx.currentTime,.13);
-  engine.amplitude.setTargetAtTime(p.onBoat?.072:0,ctx.currentTime,.06);
-  engine.frequency.setTargetAtTime(58+motor*6,ctx.currentTime,.04);
+  const tractor=w.tractorNoise||0,shop=w.shopNoise||0;
+  if(shop>0&&t>stamp){
+    stamp=t+1.03;
+    hit(491,89,.169,.18*shop);hit(178,54,.242,.14*shop,'triangle',.05);
+  }
+  engine.amplitude.setTargetAtTime(p.onBoat?.072:tractor*.098+shop*.041,ctx.currentTime,.06);
+  engine.frequency.setTargetAtTime(p.onBoat?58+motor*6:tractor?47+14*tractor+3*Math.sin(t*29):75,ctx.currentTime,.04);
   if(w.thunder&&w.thunder!==thunder){thunder=w.thunder;hit(210,37,2.8,.78,'noise',.38);}
   if(w.train.s.active)return;
   if(swim!==wasWet){wasWet=swim;hit(2300,202,.87,.4);}
@@ -60,7 +65,7 @@ export function sound(dt,t,p,w,state,keys,paused){
     }else if(p.onBike&&Math.abs(p.bike.speed)>.45){
       hit(3700,2370,.06,.062);step=.035+1/(3+Math.abs(p.bike.speed));
     }else if(!p.onBike&&moving&&p.grounded){
-      const stone=Math.abs(z+48510)<45&&x>=-35&&x<=45||Math.abs(x-260)<45&&Math.abs(z+179)<14||Math.abs(x)<4&&Math.abs(z)<54,wood=Math.abs(x+46)<2&&z>32&&z<58;
+      const stone=Math.abs(x+180)<140&&Math.abs(z+48155)<77||Math.abs(z+48510)<45&&x>=-35&&x<=45||Math.abs(x-260)<45&&Math.abs(z+179)<14||Math.abs(x)<4&&Math.abs(z)<54,wood=Math.abs(x+46)<2&&z>32&&z<58;
       hit(stone?830:wood?292:1900,132,.19,.13);
       if(stone||wood)hit(wood?180:95,65,.108,.107,'triangle');
       if(rain>.5)hit(2800,530,.18,.075);

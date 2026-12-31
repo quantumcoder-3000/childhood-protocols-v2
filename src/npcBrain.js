@@ -29,7 +29,10 @@ export function talkToCitizen(npc, state, showToast) {
 }
 
 export function updateNPCsAndCollisions(dt, nowSec, world, player, state, showToast) {
-  const npcs = world.npcs.filter(n=>n.pos.distanceToSquared(world.train.s.active?world.train.engine.position:player.mesh.position)<155**2);
+  const focus=world.train.s.active?world.train.engine.position:player.onBike?player.bike.mesh.position:player.mesh.position;
+  world.tractors(focus,dt,nowSec);
+  world.population(focus,dt,nowSec);
+  const npcs = world.npcs.filter(n=>n.pos.distanceToSquared(focus)<155**2);
   const actorPos = player.onBike ? player.bike.mesh.position : player.mesh.position;
   const playerRadius = player.onBike ? 0.65 : 0.42;
   const npcRadius = 0.42;
@@ -39,6 +42,7 @@ export function updateNPCsAndCollisions(dt, nowSec, world, player, state, showTo
     const npc = npcs[i];
     if (npc.bumpCooldown > 0) npc.bumpCooldown -= dt;
 
+    if(npc.worker)continue;
     if (npc.isQuestNPC) {
       // Story NPCs turn to look at player when nearby, otherwise idle naturally
       const dToPlayer = Math.hypot(actorPos.x - npc.pos.x, actorPos.z - npc.pos.z);
@@ -83,8 +87,16 @@ export function updateNPCsAndCollisions(dt, nowSec, world, player, state, showTo
       } else {
         const vx = (dx / dist) * npc.speed;
         const vz = (dz / dist) * npc.speed;
-        npc.pos.x += vx * dt;
-        npc.pos.z += vz * dt;
+        const ox=npc.pos.x,oz=npc.pos.z,steps=Math.max(1,Math.ceil(npc.speed*dt/.088));
+        for(let j=0;j<steps;j++){
+          npc.pos.x+=vx*dt/steps;npc.pos.z+=vz*dt/steps;
+          resolveSolidCollisions(npc.pos,npcRadius,world);
+        }
+        npc.stuck=Math.hypot(npc.pos.x-ox,npc.pos.z-oz)<npc.speed*dt*.21?(npc.stuck||0)+dt:0;
+        if(npc.stuck>.6){
+          npc.targetPt.copy(npc.targetPt.distanceTo(npc.pA)<2?npc.pB:npc.pA);
+          npc.stuck=0;
+        }
         const angle=Math.atan2(vx,vz)-npc.rig.root.rotation.y;
         npc.rig.root.rotation.y+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-dt*8));
         npc.walkPhase += dt * npc.speed * 4.17;
@@ -94,7 +106,7 @@ export function updateNPCsAndCollisions(dt, nowSec, world, player, state, showTo
         if (Math.random() < 0.015) {
           for (let j = i + 1; j < npcs.length; j++) {
             const other = npcs[j];
-            if (!other.isQuestNPC && other.state === 'Walking') {
+            if (!other.worker && !other.isQuestNPC && other.state === 'Walking') {
               const nd = Math.hypot(other.pos.x - npc.pos.x, other.pos.z - npc.pos.z);
               if (nd > 1.0 && nd < 2.3) {
                 npc.state = 'Chatting';
@@ -116,6 +128,12 @@ export function updateNPCsAndCollisions(dt, nowSec, world, player, state, showTo
     npc.pos.y = getTerrainHeight(npc.pos.x, npc.pos.z);
   }
 
+  const fixed=n=>n.isQuestNPC||n.anchor;
+  function settle(n){
+    if(n.isQuestNPC)return;
+    resolveSolidCollisions(n.pos,npcRadius,world);
+    n.pos.y=getTerrainHeight(n.pos.x,n.pos.z);
+  }
   // 2. SOLID NPC <-> NPC Separation (zero ghosting through each other!)
   for (let i = 0; i < npcs.length; i++) {
     for (let j = i + 1; j < npcs.length; j++) {
@@ -125,19 +143,20 @@ export function updateNPCsAndCollisions(dt, nowSec, world, player, state, showTo
       const dz = b.pos.z - a.pos.z;
       const minD = npcRadius * 2;
       const d2 = dx * dx + dz * dz;
-      if (d2 < minD * minD && d2 > 1e-6) {
+      if (d2 < minD * minD) {
         const d = Math.sqrt(d2);
-        const push = (minD - d) * 0.5;
-        const nx = dx / d;
-        const nz = dz / d;
-        if (!a.isQuestNPC) {
+        const push = (minD - d) * (fixed(a)||fixed(b)?1:.5);
+        const nx = d?dx / d:1;
+        const nz = d?dz / d:0;
+        if (!fixed(a)) {
           a.pos.x -= nx * push;
           a.pos.z -= nz * push;
         }
-        if (!b.isQuestNPC) {
+        if (!fixed(b)) {
           b.pos.x += nx * push;
           b.pos.z += nz * push;
         }
+        settle(a);settle(b);
       }
     }
   }
@@ -151,13 +170,13 @@ export function updateNPCsAndCollisions(dt, nowSec, world, player, state, showTo
     const minD = playerRadius + npcRadius;
     const d2 = dx * dx + dz * dz;
 
-    if (d2 < minD * minD && d2 > 1e-6) {
+    if (d2 < minD * minD) {
       const d = Math.sqrt(d2);
       const overlap = minD - d;
-      const nx = dx / d;
-      const nz = dz / d;
+      const nx = d?dx / d:1;
+      const nz = d?dz / d:0;
 
-      if (npc.isQuestNPC) {
+      if (fixed(npc)) {
         // Stationary quest NPC stands solid; push player smoothly around them
         actorPos.x += nx * overlap;
         actorPos.z += nz * overlap;
@@ -167,8 +186,9 @@ export function updateNPCsAndCollisions(dt, nowSec, world, player, state, showTo
         actorPos.z += nz * overlap * 0.55;
         npc.pos.x -= nx * overlap * 0.45;
         npc.pos.z -= nz * overlap * 0.45;
-        npc.pos.y = getTerrainHeight(npc.pos.x, npc.pos.z);
+        settle(npc);
       }
+      resolveSolidCollisions(actorPos,playerRadius,world);
 
       if (player.onBike) {
         player.bike.speed *= 0.45;

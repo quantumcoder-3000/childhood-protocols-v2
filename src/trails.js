@@ -1,7 +1,11 @@
+import {villagePaths,assembly} from './hamlets.js';
 import * as T from 'three';
 // Shared centrelines for the soil shader, map and vegetation exclusions.
 // Spines cross the valley on the existing bridge at x=0. Heights stay on the terrain.
 export const links=[
+  ...villagePaths,
+  [5,[[14,assembly.z+72],[assembly.x,assembly.z+72],[assembly.x,assembly.z+45]]],
+  [4,[[260,-97],[196,-240],[88,-382]]],
   [5,[[0,-45],[10,-75],[2,-115],[0,-205],[0,-288],[-83,-348],[-225,-336],[-386,-329],[-412,-328]]],
   [4,[[-225,-336],[-278,-441],[-302,-582],[-341,-704],[-332,-754],[-355,-765]]],
   [4,[[10,-75],[43,-80],[72,-58],[92,-68],[135,-85],[212,-88],[260,-97],[260,-165]]],

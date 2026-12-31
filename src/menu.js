@@ -6,10 +6,10 @@ const $ = id => document.getElementById(id);
 const button = $('btn-start-game');
 const dialog = $('options');
 const stop=new URLSearchParams(location.search).get('visit');
-const visit=['coast','mill','shore','apron'].includes(stop)?stop:null;
+const visit=['coast','mill','shore','apron','works','hangars','line','sonapur','tractors','fields'].includes(stop)||/^gaon(?:[1-9]|1[0-9]|2[0-4])$/.test(stop)?stop:null;
 const saved=visit?null:readSave();
 if(visit){
-  $('playlabel').textContent=visit==='mill'?'Visit factory':visit==='shore'?'Visit beach':'Visit base';
+  $('playlabel').textContent='Visit '+({mill:'factory',works:'steel works',shore:'beach',hangars:'Starbase',line:'workshop',sonapur:'Sonapur',fields:'fields',tractors:'farms',coast:'base',apron:'base'}[visit]||'village');
   $('chapter').textContent='FREE EXPLORE    /    STORY SAVE PAUSED';
 }
 let playing = false;

@@ -36,6 +36,7 @@ export function createHumanCharacter(options={}){
   const coords=shapes[0].map((v,i)=>THREE.MathUtils.lerp(v,shapes[woman?1:2][i],woman?1:age));
   const xyz=coords.slice(57),rgb=new Float32Array(n*3),uv=new Float32Array(n*2);
   const tones=[options.skinColor||[0xa56946,0xc2875d,0x925839,0xb77753][seed%4],options.shirtColor||0xad5035,options.pantsColor||0x223241,options.bootColor||0x281c19,0x8b4237].map(x=>new THREE.Color(x));
+  const dress=options.dress,contrast=new THREE.Color(dress?.border??0xf5cc91);
   for(let i=0;i<n;i++){
     const x=xyz[i*3],y=xyz[i*3+1],z=xyz[i*3+2],part=parts[i];
     const fabric=part===1||part===2;
@@ -44,6 +45,12 @@ export function createHumanCharacter(options={}){
     const col=tones[part].clone().multiplyScalar(shade);
     if(part===1&&y<.966)col.multiplyScalar(.58);
     if(part===1&&z>.07&&Math.abs(x)<.008)col.multiplyScalar(.44);
+    if(dress&&part===1){
+      const check=Math.cos((x+z*.33)*61+seed),band=Math.sin(y*58);
+      const print=[false,check>.56||band>.78,band>.46,check>.38&&band>.4,Math.sin(36*(x+y))>.74][dress.print];
+      if(print)col.lerp(contrast,.4);
+      if(dress.helmet&&y>1.16&&y<1.24)col.lerp(contrast,.88);
+    }
     col.toArray(rgb,i*3);
     uv.set([(x+z*.53)*4,y*4],2*i);
   }
@@ -75,6 +82,39 @@ export function createHumanCharacter(options={}){
     parent.add(item);return item;
   }
   const leatherMat=surface(0x39241a),soleMat=surface(0xc7b698),shirtMat=surface(options.shirtColor||0x853221);
+  if(dress){
+    const edge=surface(dress.border),lower=surface(options.pantsColor);
+    const {style,task}=dress;
+    if(dress.child){
+      head.scale.setScalar(1.15);
+      shape(torsoGroup,new RoundedBoxGeometry(.31,.347,.135,2,.04),edge,0,.155,-.159);
+      for(const s of [-1,1])shape(torsoGroup,sphere,edge,s*.118,.219,0,.022,.199,.166);
+    }
+    if(['sari','lungi','kurta','salwar'].includes(style)){
+      const long=style==='sari'||style==='lungi',len=long?.68:.36;
+      const cloth=style==='sari'?lower:style==='lungi'?lower:shirtMat;
+      shape(hips,new THREE.CylinderGeometry(.182,.267,len,16),cloth,0,.052-len/2,0,1,1,.76);
+      shape(hips,new THREE.CylinderGeometry(.265,.271,.036,16),edge,0,.075-len,0,1,1,.76);
+      if(style==='sari'||style==='salwar'){
+        const scarf=style==='sari'?lower:edge;
+        shape(torsoGroup,sphere,scarf,0,.162,.126,.087,.312,.036).rotation.z=-.59;
+        shape(torsoGroup,sphere,scarf,.137,.198,-.09,.078,.249,.081);
+        shape(torsoGroup,sphere,edge,.146,.325,0,.091,.07,.162);
+      }
+    }
+    if(task==='carry')shape(torsoGroup,new THREE.BoxGeometry(.44,.28,.36),surface(0xb08658),0,.11,.44);
+    if(task==='hoe'||task==='sweep'){
+      const stick=shape(bones[6],new THREE.CylinderGeometry(.018,.021,1.16,8),surface(0xa87948),0,-.19,.12);
+      stick.rotation.x=-.5;
+      if(task==='hoe')shape(stick,new THREE.BoxGeometry(.23,.035,.18),surface(0x5c6061),0,-.56,.064);
+      else shape(stick,new THREE.CylinderGeometry(.027,.138,.34,8),surface(0xdaba72),0,-.52,0);
+    }
+    if(task==='inspect')shape(bones[6],new THREE.BoxGeometry(.216,.287,.022),soleMat,0,.058,.051).rotation.x=-.64;
+    if(task==='fit'){
+      shape(bones[6],new THREE.BoxGeometry(.03,.28,.038),leatherMat,0,.026,.011);
+      shape(bones[6],new THREE.BoxGeometry(.075,.077,.164),soleMat,0,.174,.011);
+    }
+  }
   let pack;
   if (options.backpack) {
     const canvasMat = new THREE.MeshStandardMaterial({
@@ -196,6 +236,15 @@ export function createHumanCharacter(options={}){
       }else{
         leg.x=-.035;knee.x=.068;arm.x=.025*breath*s;
       }
+      if(['fit','inspect','sweep','hoe','sell'].includes(mode)){
+        const beat=Math.sin(t*(mode==='fit'?4.6:2.47)+phase),low=mode==='hoe'||mode==='sweep';
+        poses[1].x=low?.48+.26*beat:.19+.074*beat;
+        poses[1].y=mode==='sweep'?.59*beat:.11*beat;
+        poses[3].x=.22;
+        arm.x=low?-.88+.17*beat:-.78+.18*beat*s;
+        elbow.x=mode==='fit'&&s>0?-1.12+.82*beat:mode==='inspect'?-1.19:low?-.14:-.64-.28*s*beat;
+        arm.z=-s*.158;
+      }
       if(mode==='carry'){arm.x=-.98;elbow.x=-.62;}
       if(mode==='wave'&&s<0){arm.x=-2.17;arm.z=-.44+.23*Math.sin(now*9);elbow.x=-.63;}
     }
@@ -215,7 +264,17 @@ export function createHumanCharacter(options={}){
     }
     for(const eye of eyes)eye.scale.y=Math.min(1,.06+Math.abs((now+phase+100)%4.26-2.1)*14);
   }
+  const smallParts=[];
+  if(dress)root.traverse(o=>{if(o.isMesh&&!o.isSkinnedMesh&&(o.geometry===sphere&&o.parent===head&&o!==locks||o.parent===bones[9]||o.parent===bones[15]))smallParts.push(o);});
   return {root,hips,torsoGroup,headGroup:head,
+    detail:near=>{for(const m of smallParts)m.visible=near;for(const e of eyes)e.visible=near;},
+    dispose(){
+      mesh.skeleton.dispose();
+      const materials=new Set();
+      root.traverse(o=>{if(o.geometry&&o.geometry!==sphere)o.geometry.dispose();if(o.material)materials.add(o.material);});
+      for(const m of materials)m.dispose();
+    },
+    animateWork:(t,mode)=>animate(mode,t),
     animateIdle:t=>animate('idle',t),animateWalk:(t,v)=>animate('walk',t,v),
     animateBikeRide:(t,v)=>animate('bike',t,1,v),animateBoatRide:(t,v,r)=>animate('boat',t,v,r),
     animateCarry:(t,w)=>animate('carry',t,w?.8:0),animateWave:t=>animate('wave',t),

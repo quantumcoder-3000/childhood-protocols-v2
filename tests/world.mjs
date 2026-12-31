@@ -19,7 +19,7 @@ for(const shrub of [false,true]){
     fingerprints.add([...p.array.slice(0,180)].join(','));
     mesh.dispose();
   }
-  assert.equal(fingerprints.size,shrub?500:1000);
+  assert.equal(fingerprints.size,shrub?500:1300);
   const used=new Map();
   for(let i=-34;i<=33;i++)for(let j=-34;j<=33;j++){
     const spots=scatterCell(models,world,getTerrainHeight,LANDMARKS,i,j);

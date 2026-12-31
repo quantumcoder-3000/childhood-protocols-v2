@@ -279,13 +279,31 @@ export function createUI(state, world, player, rocket) {
       <div style="display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start;">
         <canvas id="world-atlas-canvas" width="380" height="380" style="border:2px solid rgba(226,206,170,0.6); border-radius:6px; background:#142018; flex-shrink:0;"></canvas>
         <div style="flex:1; min-width:240px;">
-          <p style="margin-top:0;">Choose a destination. The inset shows the full region.</p>
+          <div class="atlas-tabs" role="group" aria-label="Destinations">
+            <button class="action-btn" data-route="all" aria-pressed="true">All</button>
+            <button class="action-btn" data-route="village" aria-pressed="false">Villages</button>
+            <button class="action-btn" data-route="farm" aria-pressed="false">Farms</button>
+            <button class="action-btn" data-route="factory" aria-pressed="false">Industry</button>
+          </div>
           <div style="max-height:310px; overflow-y:auto;">${buttons}</div>
         </div>
       </div>
     `);
     document.getElementById('m-close').onclick = closeModal;
 
+    const tabs=modalContent.querySelectorAll('[data-route]');
+    for(const tab of tabs)tab.onclick=()=>{
+      for(const t of tabs)t.setAttribute('aria-pressed',String(t===tab));
+      const category=tab.dataset.route;
+      for(const b of modalContent.querySelectorAll('[data-tp]')){
+        const id=b.dataset.tp;
+        const route=/^(gaon|settle|sonapur|village)/.test(id)?'village':
+          ['fields','tractors','windmill'].includes(id)?'farm':
+          ['coast','hangars','line','apron','mill','works'].includes(id)?'factory':'other';
+        b.hidden=category!=='all'&&route!==category;
+      }
+      modalContent.querySelector('[data-tp]').parentElement.scrollTop=0;
+    };
     const atlas = document.getElementById('world-atlas-canvas');
     const actx = atlas.getContext('2d');
     const aw = atlas.width, ah = atlas.height;
