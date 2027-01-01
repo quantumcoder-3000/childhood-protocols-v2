@@ -1,9 +1,11 @@
+import { setupRadio } from './radio.js';
 import { unlock } from './soundscape.js';
 import { readSave, clearSave } from './save.js';
 import { CHAPTER_INFO } from './state.js';
 
 const $ = id => document.getElementById(id);
 const button = $('btn-start-game');
+const radio = setupRadio();
 const dialog = $('options');
 const stop=new URLSearchParams(location.search).get('visit');
 const visit=['coast','mill','shore','apron','works','hangars','line','sonapur','tractors','fields','market','cycle','freight','depot','highway','bus'].includes(stop)||/^gaon(?:[1-9]|1[0-9]|2[0-4])$/.test(stop)?stop:null;
@@ -48,7 +50,7 @@ function describe(){ $('climateOpen').textContent='Weather   ·   '+climate.sele
 describe();climate.addEventListener('change',describe);
 $('climateOpen').onclick=()=>{dialog.showModal();climate.focus();};
 window.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && !playing && !dialog.open && e.target === document.body) button.click();
+  if (e.key === 'Enter' && !radio.open && !playing && !dialog.open && e.target === document.body) button.click();
 });
 $('drive').onclick = () => launch(true);
 button.onclick = () => launch(false);

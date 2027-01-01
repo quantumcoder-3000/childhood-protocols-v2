@@ -304,6 +304,7 @@ export function createWorld(scene, physWorld) {
 
   // --- Huge 7,800m Atmospheric Sky Dome with Volumetric FBM Cumulus Clouds ---
   const skyUniforms = {
+    stress: { value: 0 },
 
     rain: { value: 0 },
     topColor: { value: new THREE.Color(0x1b5c7a) },
@@ -366,6 +367,41 @@ export function createWorld(scene, physWorld) {
           col = mix(col, cloudCol, density * horizonFade * 0.92);
         }
 
+        #ifdef ULTRA_SKY
+          // Optical depth through exponential Rayleigh and aerosol layers.
+          float mu=dot(d,sDir);
+          vec3 beta=vec3(.0058,.0135,.0331);
+          float mie=.007+.008*rain;
+          float phaseR=.05968*(1.+mu*mu);
+          float phaseM=.07958*.3916/pow(max(.02,1.6084-1.56*mu),1.5);
+          vec3 trans=vec3(1.),sum=vec3(0.);
+          float ds=1.6;
+          for(int i=0;i<48;i++){
+            float t=(float(i)+.5)*ds;
+            float z=max(0.,t*max(.005,d.y)+t*t/12742.+cameraPosition.y*.001);
+            vec3 air=beta*exp(-z/8.);
+            float aerosol=mie*exp(-z/1.2);
+            vec3 sunPath=exp(-(air*8.+aerosol*1.2)/max(.03,sDir.y+.042));
+            sum+=trans*sunPath*(air*phaseR+aerosol*phaseM)*ds;
+            trans*=exp(-(air+aerosol)*ds);
+          }
+          vec3 clearSky=sum*17.*sunGlow+topColor*(1.-sunGlow)*.46;
+          vec2 stars=vec2(atan(d.z,d.x),asin(clamp(d.y,-1.,1.)))*530.;
+          float st=step(.9984,hash(floor(stars)))*(1.-smoothstep(.02,.37,length(fract(stars)-.5)));
+          clearSky+=vec3(st*(1.-sunGlow)*smoothstep(.03,.22,d.y));
+          float visibility=1.;
+          vec3 clouds=vec3(0.);
+          if(d.y>.006)for(int i=0;i<40;i++){
+            float layer=(float(i)+.5)/40.;
+            vec2 pt=d.xz*(1.52+layer*.67)/(d.y+.065)+uTime*vec2(.023,.009);
+            float cloud=fbm(pt+layer*.14)+.136*rain;
+            float extinction=smoothstep(.39,.76,cloud)*sin(3.14159*layer)*.18;
+            float scatter=clamp(.59+(cloud-fbm(pt+sDir.xz*.17+layer*.14))*2.9,.12,1.);
+            clouds+=visibility*extinction*cloudTint*(.18+scatter*.85+.28*pow(sunAmt,6.));
+            visibility*=1.-extinction;
+          }
+          col=mix(horizonColor,clearSky*visibility+clouds,smoothstep(-.02,.17,d.y));
+        #endif
         col=mix(col,vec3(.34,.42,.47)*(.07+.93*sunGlow),rain*.75);
         gl_FragColor = vec4(col, 1.0);
       }
@@ -695,7 +731,7 @@ export function createWorld(scene, physWorld) {
     const kit=facade(b,tex,w,d,totalH,winMat,world.facades.length);
     world.facades.push({kit,base:b});
     scene.add(b);
-    world.buildingFootprints.push({ x, z, w, d, name: signTitle || 'House' });
+    world.buildingFootprints.push({ x, z, w, d, windows:true,roofHeight:totalH+2.5, name: signTitle || 'House' });
 
     const effD = porch ? d + 2.0 : d;
     const shiftZ = porch ? 1.0 : 0;
@@ -790,7 +826,7 @@ export function createWorld(scene, physWorld) {
   pHouse.add(bedFrame, mattress, quilt, pillow, bookshelf, posterSpace, deskChair, chairBack);
   scene.add(pHouse);
 
-  world.buildingFootprints.push({ x: houseX, z: houseZ, w: houseW, d: houseD, name: "Player's House" });
+  world.buildingFootprints.push({ x: houseX, z: houseZ, w: houseW, d: houseD, roofHeight:houseH+2, name: "Player's House" });
   // Wall segment colliders keeping doorway at x = 4.9..7.1 completely walkable!
   addBoxCollider(houseX, houseZ - houseD / 2, houseW, 0.4, 0, 'Player House Back Wall');
   addBoxCollider(houseX - houseW / 2, houseZ, 0.4, houseD, 0, 'Player House West Wall');

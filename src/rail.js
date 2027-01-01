@@ -280,7 +280,7 @@ export function createRailway(scene,tex,height,uniforms){
     uniforms.beamOrigin.value.set(0,2.18,7.46).applyQuaternion(engine.quaternion).add(engine.position);
     uniforms.beamDirection.value.set(0,-.064,1).normalize().applyQuaternion(engine.quaternion);
     const eye=s.active?engine.position:focus;
-    for(const [group,p] of batches) group.visible=p.distanceToSquared(eye)<520**2;
+    for(const [group,p] of batches) group.visible=!!uniforms.stress?.value||p.distanceToSquared(eye)<520**2;
     audio.run(s.active&&!paused,s.notch);
     if(s.active){
       if(Math.floor(s.distance/12.8)!==clack){audio.hit(87,.089,.09,'triangle');audio.hit(526,.058,.018);}

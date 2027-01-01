@@ -4,6 +4,7 @@ import {sound,action} from './soundscape.js';
 import {waterway,districts} from './regions.js';
 import {field} from './world.js';
 import { sweep, debugProbe } from './land.js';
+import { stressMode } from './ultra.js';
 import { valleyAir } from './rendering.js';
 import { weatherSystem } from './environment.js';
 import { checkpoint, restore } from './save.js';
@@ -24,6 +25,7 @@ import { updateNPCsAndCollisions, talkToCitizen } from './npcBrain.js';
 
 const canvas = document.getElementById('game-canvas');
 const settings = document.getElementById('options');
+const radio = document.getElementById('radio');
 const quality = document.getElementById('quality');
 const loading = document.getElementById('loading');
 const ready = new Promise(resolve => { THREE.DefaultLoadingManager.onLoad = resolve; });
@@ -79,7 +81,9 @@ const grade = new ShaderPass({
 });
 composer.addPass(grade);
 
+let stress,underwater=false;
 function resize() {
+  if(stress?.active){stress.resize();return;}
   const high=quality.value==='high', low=quality.value==='lite';
   const scale=Math.min(devicePixelRatio,high?1.6:1,Math.sqrt((high?3200000:low?610000:1500000)/(innerWidth*innerHeight)));
   renderer.setPixelRatio(scale);
@@ -140,6 +144,7 @@ function toggleSky(){
 }
 skyButton.onclick=toggleSky;
 function cycleWeather(){
+  if(stress?.active)return;
   climate.selectedIndex=(climate.selectedIndex+1)%climate.options.length;
   climate.dispatchEvent(new Event('change'));
 }
@@ -172,13 +177,14 @@ function drive(){
 function stream(t,initial=false){
   world.relief(camera);
   world.trails.update(camera.position);
-  world.forest(camera,t,quality.value,initial);world.grass(camera,quality.value);
+  const detail=world.stress?'stress':quality.value;
+  world.forest(camera,t,detail,initial);world.grass(camera,detail);
   world.dome.position.copy(camera.position);
   world.skyGroup.position.copy(camera.position);
   world.sunDisc.position.copy(world.skyUniforms.sunDir.value).multiplyScalar(6277).add(camera.position);
   world.moonDisc.position.copy(world.skyUniforms.sunDir.value).multiplyScalar(-6277).add(camera.position);
   for(const {base,kit} of world.facades){
-    const d=camera.position.distanceTo(base.position);base.visible=d<510;kit.visible=d<(quality.value==="lite"?46:92);
+    const d=camera.position.distanceTo(base.position);base.visible=!!world.stress||d<510;kit.visible=!!world.stress||d<(quality.value==="lite"?46:92);
   }
   for(const npc of world.npcs)npc.rig.root.visible=npc.pos.distanceToSquared(camera.position)<122**2;
   cycles.update(camera.position);
@@ -194,13 +200,13 @@ function stream(t,initial=false){
     contact.quaternion.setFromUnitVectors(axis,normal.set(getTerrainHeight(feet.x-.14,feet.z)-getTerrainHeight(feet.x+.14,feet.z),
       .28,getTerrainHeight(feet.x,feet.z-.14)-getTerrainHeight(feet.x,feet.z+.14)).normalize());
   }
-  world.water.region(camera.position.z);
+  world.water.region(camera.position.z,camera.position.x);
   world.water.wake.set(feet.x,feet.z,player.onBoat?1.3:player.swimming?Math.max(.01,1-player.dive):feet.y<-.47?.38:0);
   world.wildlife(camera.position,t);
-  const underwater=camera.position.y<-.505&&waterway(camera.position.x,camera.position.z);
+  underwater=camera.position.y<-.505&&waterway(camera.position.x,camera.position.z);
   air(world.skyUniforms,t,underwater);
   quick.hidden=hudHidden||ui.isModalOpen();
-  const label='G  ·  '+climate.selectedOptions[0].textContent+(climate.value==='cycle'?' / '+world.weather:'');
+  const label=world.stress?'Storm · F9':'G  ·  '+climate.selectedOptions[0].textContent+(climate.value==='cycle'?' / '+world.weather:'');
   if(switcher.textContent!==label)switcher.textContent=label;
 }
 function draw(t,initial=false){
@@ -209,7 +215,10 @@ function draw(t,initial=false){
   // Limit caster passes on Balanced, especially while stationary.
   renderer.shadowMap.autoUpdate=false;
   if(initial||quality.value==='high'||shadowFrame++%2===0)renderer.shadowMap.needsUpdate=true;
-  composer.render();
+  if(stress.active){
+    try {stress.render(t,underwater);}
+    catch(err){exitStress(err);composer.render();}
+  }else composer.render();
   frames++;
   if(t-lastStats>.55){
     const ms=1000*(t-lastStats)/frames;
@@ -222,6 +231,33 @@ let isPointerDragging = false;
 
 window.addEventListener('resize',resize);
 const weather = weatherSystem(scene,world);
+stress=stressMode(renderer,scene,camera,world,player,getTerrainHeight,adapter);
+const stressButton=document.getElementById('stress-mode');
+function stressUI(){
+  stressButton.textContent=stress.active?'Exit Meltdown · F9':'Start Meltdown · F9';
+  stressButton.setAttribute('aria-pressed',String(stress.active));
+  for(const id of ['quality','weather','intensity','rays','blur'])document.getElementById(id).disabled=stress.active;
+}
+function exitStress(error){
+  stress.disable();
+  resize();stressUI();
+  weather(1,camera,world.skyUniforms.sunGlow.value);
+  if(error)console.error(error);
+  ui.showToast(error?'Ultra unavailable on this GPU. Restored settings.':'Previous graphics restored.');
+}
+function toggleStress(){
+  if(!gameStarted||radio.open||ui.isModalOpen())return;
+  release();
+  if(stress.active){exitStress();return;}
+  try{stress.enable();stressUI();}
+  catch(err){exitStress(err);}
+}
+stressButton.onclick=()=>{if(settings.open)settings.close();toggleStress();};
+canvas.addEventListener('webglcontextlost',event=>{
+  event.preventDefault();
+  if(stress.active)exitStress(new Error('WebGL context lost'));
+});
+canvas.addEventListener('webglcontextrestored',resize);
 let lastLook = 0;
 const release = () => {
   for (const k of Object.keys(keys)) keys[k]=false;
@@ -229,6 +265,12 @@ const release = () => {
 };
 window.addEventListener('blur', ()=>{release();train.mute();});
 settings.addEventListener('close', release);
+radio.addEventListener('tuning', () => {
+  release();
+  train.mute();
+  sound(0,0,player,world,state,keys,true);
+});
+radio.addEventListener('close', release);
 function save() { if (gameStarted && !world.visit && !train.s.active && !player.truck) checkpoint(state,player,world); }
 window.addEventListener('pagehide', save);
 state.onChange(event => {
@@ -272,7 +314,12 @@ if (hudBtn) hudBtn.onclick = toggleHudVisibility;
 
 window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
-  if (!gameStarted || settings.open || e.repeat) return;
+  if(k==='f9'&&gameStarted&&!radio.open&&!ui.isModalOpen()){
+    e.preventDefault();
+    if(!e.repeat)toggleStress();
+    return;
+  }
+  if (!gameStarted || settings.open || radio.open || e.repeat) return;
   if (k==='escape' && !ui.isModalOpen()) {
     e.preventDefault();
     release();
@@ -290,7 +337,7 @@ window.addEventListener('keydown', (e) => {
   if (ui.isModalOpen()) return;
 
   action(k);
-  if(k==='g'){cycleWeather();return;}
+  if(k==='g'){if(!stress.active)cycleWeather();return;}
   if(k==='p'){toggleOrbit();return;}
   if(k==='y'){toggleSky();return;}
   if(k.startsWith('arrow'))e.preventDefault();
@@ -400,6 +447,8 @@ export async function start(saved,driveFirst=false,visit=null) {
   document.getElementById('start-overlay').classList.add('hidden');
   ui.hudEl.classList.remove('hidden');
   gameStarted = true;
+  stressButton.disabled=false;
+  stressUI();
   lastPaint=lastTime=performance.now();lastStats=lastTime*.001;frames=0;
   requestAnimationFrame(animate);
 }
@@ -670,7 +719,7 @@ function updateAtmosphere(nowSec) {
   const lightSource = sunY >= 0 ? sunVec : moonVec;
   const focusPos = train.s.active?train.engine.position:player.onBike ? player.bike.mesh.position : player.mesh.position;
   const lightDir = lightSource.clone().normalize();
-  world.sunMoonLight.position.copy(focusPos).addScaledVector(lightDir, 120);
+  world.sunMoonLight.position.copy(focusPos).addScaledVector(lightDir, world.stress?400:120);
   world.sunMoonLight.target.position.copy(focusPos);
   world.sunMoonLight.target.updateMatrixWorld();
 
@@ -1074,7 +1123,7 @@ function animate() {
   if(!fallback)tickFrame(now);
 }
 setInterval(()=>{
-  if(!gameStarted||document.hidden||settings.open)return;
+  if(!gameStarted||document.hidden||settings.open||radio.open)return;
   const now=performance.now();
   if((fallback||now-lastPaint>180)&&now-lastTime>=27){
     fallback=true;
@@ -1086,7 +1135,7 @@ function tickFrame(now) {
   const nowSec = now * 0.001;
   lastTime = now;
 
-  if (settings.open || document.hidden) return;
+  if (settings.open || radio.open || document.hidden) return;
   if (gameStarted) {
     state.tick(dt);
     updateAtmosphere(nowSec);

@@ -151,11 +151,31 @@ export function reservoir(scene,sky,bed){
   const water=new Reflector(mergeGeometries([river,lake,outlet]),{
     textureWidth:640,textureHeight:360,multisample:0,clipBias:.0005,
     shader:{uniforms:{tDiffuse:{value:null},color:{value:null},textureMatrix:{value:null}},
-    vertexShader:`uniform mat4 textureMatrix;attribute float waterDepth;varying float localDepth;varying vec4 reflected;varying vec3 pos;
+    vertexShader:`
+      #ifdef ULTRA_WATER
+        uniform float uTime,rain;
+        vec3 swell(vec2 q,vec2 dir,float period,float a,float speed){
+          float phase=dot(q,dir)*period-uTime*speed;
+          return vec3(dir.x*cos(phase)*.63,sin(phase),dir.y*cos(phase)*.63)*a;
+        }
+      #endif
+      uniform mat4 textureMatrix;attribute float waterDepth;varying float localDepth;varying vec4 reflected;varying vec3 pos;
       void main(){localDepth=waterDepth;reflected=textureMatrix*vec4(position,1.);pos=(modelMatrix*vec4(position,1.)).xyz;
+      #ifdef ULTRA_WATER
+        bool sea=pos.z<-47000.;
+        float fade=sea?1.:smoothstep(.01,.72,waterDepth);
+        float amp=sea?.24:.043;
+        pos+=fade*amp*(.76+rain*.67)*(
+          swell(pos.xz,vec2(.6,.8),1.74,1.,2.2)+swell(pos.xz,vec2(-.8,.6),2.61,.45,2.8)
+          +swell(pos.xz,vec2(0.,1.),5.7,.17,3.7)+swell(pos.xz,vec2(1.,0.),9.7,.07,4.8));
+      #endif
       gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);}`,
     fragmentShader:`uniform sampler2D tDiffuse;uniform float uTime,rain,sunGlow;uniform vec3 sunDir;
       uniform vec3 wake;varying float localDepth;
+      #ifdef ULTRA_WATER
+        uniform sampler2D submergedScene;
+        uniform vec2 outputSize;
+      #endif
       varying vec4 reflected;varying vec3 pos;
       `+glNoise+`
       void main(){
@@ -192,9 +212,18 @@ export function reservoir(scene,sky,bed){
         }
         ripples*=1.-.87*smoothstep(50.,420.,dist);
         vec3 N=normalize(vec3(.133*ripples.x,1.,.125*ripples.y));
+        #ifdef ULTRA_WATER
+          vec3 waveN=normalize(cross(dFdx(pos),dFdy(pos)));
+          N=normalize(N+waveN*sign(waveN.y));
+          ripples+=N.xz;
+        #endif
         float distanceFade=1.-smoothstep(38.,370.,distance(cameraPosition,pos));
         vec2 uv=reflected.xy/reflected.w+ripples*(.032+.043*rain)*distanceFade;
-        vec3 reflectedColor=texture2D(tDiffuse,clamp(uv,.003,.997)).rgb;
+        #ifdef ULTRA_WATER
+          vec3 reflectedColor=mix(vec3(.35,.47,.61),vec3(.64,.69,.73),pow(1.-abs(eye.y),3.))*(.06+.8*sunGlow);
+        #else
+          vec3 reflectedColor=texture2D(tDiffuse,clamp(uv,.003,.997)).rgb;
+        #endif
         if(pos.z<-47000.)reflectedColor=mix(vec3(.31,.447,.545)*(.04+sunGlow*.92),reflectedColor,distanceFade);
         float incidence=clamp(dot(eye,N),0.,1.);
         float fresnel=.042+.94*pow(1.-incidence,4.);
@@ -208,7 +237,16 @@ export function reservoir(scene,sky,bed){
         rgb+=vec3(3.,2.,1.2)*pow(max(dot(reflect(-eye,N),sunDir),0.),720.)*sunGlow*(1.-rain);
         rgb=mix(rgb,vec3(.76,.86,.82)*(.057+sunGlow),foam);
         float alpha=clamp(.12+.85*(1.-exp(-path*.77))+.79*fresnel+.7*foam,.14,1.);
-        gl_FragColor=vec4(rgb,alpha);
+        #ifdef ULTRA_WATER
+          vec2 bend=gl_FragCoord.xy/outputSize+N.xz*.043*smoothstep(.0,.84,path);
+          vec3 bedRGB=texture2D(submergedScene,clamp(bend,.001,.999)).rgb;
+          float froth=smoothstep(.62,1.,foamNoise)*smoothstep(.04,.24,length(N.xz));
+          rgb=mix(bedRGB*mix(vec3(1.),transmission,.46),rgb,alpha);
+          rgb+=vec3(.54,.61,.63)*froth*(.1+sunGlow);
+          gl_FragColor=vec4(rgb,.21+.32*foam);
+        #else
+          gl_FragColor=vec4(rgb,alpha);
+        #endif
       }` }
   });
   const wake=new T.Vector3();
@@ -218,14 +256,45 @@ export function reservoir(scene,sky,bed){
   water.rotation.x=-Math.PI/2;water.position.y=-.5;
   const valley=water.geometry,sea=new T.PlaneGeometry(122000,15000).translate(0,56075,0);
   sea.setAttribute('waterDepth',new T.BufferAttribute(new Float32Array(4),1));
-  let coast=false;
-  water.region=z=>{
+  let coast=false, denseLake, denseSea;
+  water.setUltra=target=>{
+    if(target){
+      const disk=new T.RingGeometry(0,34,512,164).scale(1.4,1,1).translate(-52,-68,0);
+      const pos=disk.attributes.position,depth=new Float32Array(pos.count);
+      for(let k=0;k<depth.length;k++)depth[k]=-.5-bed(pos.getX(k),-pos.getY(k));
+      disk.setAttribute('waterDepth',new T.BufferAttribute(depth,1));
+      denseLake=mergeGeometries([river,disk,outlet]);disk.dispose();
+      denseSea=new T.PlaneGeometry(2,2,768,384);
+      const verts=denseSea.attributes.position;
+      for(let j=0;j<verts.count;j++){
+        const x=verts.getX(j),y=(verts.getY(j)+1)*.5;
+        verts.setXYZ(j,130*x+61000*x**9,48575+178*y+14822*y**9,0);
+      }
+      denseSea.setAttribute('waterDepth',new T.BufferAttribute(new Float32Array(verts.count),1));
+      water.material.defines.ULTRA_WATER=1;
+      water.material.uniforms.submergedScene={value:target.texture};
+      water.material.uniforms.outputSize={value:new T.Vector2(target.width,target.height)};
+      water.material.blending=T.NoBlending;
+    }else{
+      denseLake?.dispose();denseSea?.dispose();denseLake=denseSea=null;
+      delete water.material.defines.ULTRA_WATER;
+      delete water.material.uniforms.submergedScene;delete water.material.uniforms.outputSize;
+      water.material.blending=T.NormalBlending;
+    }
+    water.material.needsUpdate=true;
+    water.geometry=coast?(denseSea||sea):(denseLake||valley);
+    water.position.x=0;
+    count=0;
+  };
+  water.region=(z,x=0)=>{
+    water.position.x=denseSea&&z<-41000?Math.round(x/8)*8:0;
     if(coast===(z<-41000))return;
-    coast=!coast;water.geometry=coast?sea:valley;count=0;
+    coast=!coast;water.geometry=coast?(denseSea||sea):(denseLake||valley);count=0;
   };
   const render=water.onBeforeRender;let count=0;
   water.onBeforeRender=function(renderer,scene,camera){
     const {x,z}=camera.position,quality=document.getElementById('quality').value;
+    if(denseLake)return; // Current frame SSR replaces the planar mirror.
     if(!coast&&Math.abs(z)>6850)return;
     const dist=coast?z+48628:Math.min(Math.hypot((x+52)/1.4,z-68)-34,Math.abs(z-165-55*Math.sin(x*.004))-27);
     const interval=dist>38?32:dist>12?8:quality==='high'?1:quality==='lite'?4:2;
@@ -377,18 +446,22 @@ export function meadow(scene,world,height,landmarks){
   return geo;
   });
   const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
+  mat.userData.blades=true;
   mat.onBeforeCompile=s=>{
-    s.uniforms.clock=world.skyUniforms.uTime;s.uniforms.sun=world.skyUniforms.sunDir;s.uniforms.day=world.skyUniforms.sunGlow;
-    s.vertexShader='uniform float clock; varying float tip;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    s.uniforms.allWind=world.skyUniforms.stress;s.uniforms.clock=world.skyUniforms.uTime;s.uniforms.sun=world.skyUniforms.sunDir;s.uniforms.day=world.skyUniforms.sunGlow;
+    s.vertexShader='uniform float clock,allWind; varying float tip;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vec3 origin=instanceMatrix[3].xyz;
       tip=position.y*2.4;
-      float wind=tip*tip*(1.-smoothstep(23.,48.,distance(cameraPosition,origin)));
+      float wind=tip*tip*max(allWind,1.-smoothstep(23.,48.,distance(cameraPosition,origin)));
       float gust=sin(.93*clock+origin.x*.29+origin.z*.23);
       transformed.x+=wind*(.065*sin(clock*2.24+origin.x*.71+sin(origin.z))+.044*gust);
       transformed.z+=wind*.036*sin(clock*1.7+origin.z*.83+gust);
     `);
-    s.fragmentShader='uniform vec3 sun;uniform float day; varying float tip;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+    s.fragmentShader='uniform vec3 sun;uniform float day,allWind; varying float tip;\n'+s.fragmentShader.replace('#include <alphatest_fragment>',`
+      if(allWind>.5 && tip>.22 && fract(sin(dot(gl_FragCoord.xy,vec2(17.41,28.3)))*3456.)<.12*tip)discard;
+      #include <alphatest_fragment>
+    `).replace('#include <opaque_fragment>',`
       outgoingLight+=diffuseColor.rgb*day*(.13+.56*pow(max(dot(normalize(vViewPosition),-mat3(viewMatrix)*sun),0.),4.))*tip;
       #include <opaque_fragment>
     `.replace('normalize(vViewPosition)','vec3(0.,0.,1.)'));
@@ -398,7 +471,7 @@ export function meadow(scene,world,height,landmarks){
   return (camera,quality)=>{
     const x=Math.floor(camera.position.x/16),z=Math.floor(camera.position.z/16);
     const key=x+','+z+quality;if(key===old)return;old=key;
-    const radius=quality==='lite'?2:quality==='high'?4:3;
+    const radius=quality==='stress'?6:quality==='lite'?2:quality==='high'?4:3;
     for(const [id,m] of active)if(Math.hypot(m.userData.x-x,m.userData.z-z)>radius+.5){
       scene.remove(m);m.dispose();active.delete(id);
     }
@@ -425,7 +498,7 @@ export function meadow(scene,world,height,landmarks){
         mesh.userData.full=n;mesh.receiveShadow=true;active.set(id,mesh);scene.add(mesh);
       }
       const mesh=active.get(id);
-      mesh.count=Math.floor(mesh.userData.full*(d<1.5?1:d<2.6?.28:.08));
+      mesh.count=Math.floor(mesh.userData.full*(quality==='stress'?1:d<1.5?1:d<2.6?.28:.08));
       mesh.boundingSphere=null;
     }
   };

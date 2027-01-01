@@ -753,3 +753,10 @@ html, body {
  #atlas .keyline{gap:7px;font-size:10px}
  #atlas .mapview{top:7px;left:7px}
 }
+
+.stress-options { border:1px solid #eead6a57; background:#f48b3b0b; padding:12px 14px; border-radius:7px }
+#options #stress-mode { font:650 14px var(--font-sans); padding:7px 13px; background:#ffab69; color:#24170c }
+#options #stress-mode[disabled] { color:#ffcb98; background:#ffab691c; cursor:default }
+#options #stress-mode[aria-pressed=true] { background:#842914; color:#fff2d4 }
+.stress-options p { font-size:13px; color:#e4cab7; line-height:1.4; margin:9px 0 0 }
+#stress-readout { position:fixed; z-index:19; right:3vw; top:max(10vh,67px); pointer-events:none; padding:10px 13px; border:1px solid #fcaf674a; border-top:2px solid #ffaa61; border-radius:5px; color:#ffdeb9; background:#0c1619e8; white-space:pre-line; max-width:min(91vw,390px); font:600 12px/1.6 var(--font-mono) }

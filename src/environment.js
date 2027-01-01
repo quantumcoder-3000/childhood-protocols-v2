@@ -26,8 +26,8 @@ export function weatherSystem(scene,world) {
   const ground=world.ground;
   return (dt,camera,day) => {
     elapsed+=dt;
-    const mode=world.weather=settings.value==='cycle'?modes[Math.floor(elapsed/70)%modes.length]:settings.value;
-    const amount=Number(document.getElementById('intensity').value)/100;
+    const mode=world.weather=world.stress?'storm':settings.value==='cycle'?modes[Math.floor(elapsed/70)%modes.length]:settings.value;
+    const amount=world.stress?1:Number(document.getElementById('intensity').value)/100;
     const storm=mode==='storm';
     wet=THREE.MathUtils.damp(wet,(mode==='rain'||storm?1:mode==='snow'?.38:0)*amount,1.37,dt);
     const fog=mode==='mist'?1:storm?.62:mode==='snow'?.71:0;
@@ -51,7 +51,7 @@ export function weatherSystem(scene,world) {
     world.sunMoonLight.intensity*=1-wet*.73;
     scene.environmentIntensity=(.06+day*.55)*(1-.33*wet);
     scene.fog.density+=wet*.00022;
-    drops.visible=wet>.01&&!snow.visible;
+    drops.visible=!world.stress&&wet>.01&&!snow.visible;
     if (!drops.visible) return;
     drops.position.copy(camera.position);
     drops.material.opacity=(storm?.58:.31)*wet;

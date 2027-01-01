@@ -289,10 +289,11 @@ export function plantForest(scene,world,height,landmarks,collider) {
       normal=normalize(normal+lod*.54*(texture(crown,uvw+vec3(.17,.04,.31)).r-.5)*vec3(1.,.5,.34));
     `);
     shader.uniforms.windClock=wind;
-    shader.vertexShader='uniform float windClock;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+    shader.uniforms.fullWind=world.skyUniforms.stress;
+    shader.vertexShader='uniform float windClock,fullWind;\n'+shader.vertexShader.replace('#include <begin_vertex>',
       `#include <begin_vertex>
        float gust = sin(windClock * 1.5 + position.x * .21 + position.z * .11);
-       float windLod = 1.-smoothstep(42.,100.,distance(position,cameraPosition));\n       transformed.x += windLod*gust * smoothstep(.005,.055,color.g-color.r*.6) * .047;
+       float windLod = max(fullWind,1.-smoothstep(42.,100.,distance(position,cameraPosition)));\n       transformed.x += windLod*gust * smoothstep(.005,.055,color.g-color.r*.6) * .047;
        transformed.z += windLod*.016 * gust * sin(position.y*3.1);`);
   };
   const cells=new Map(),cache=new Map(),library=[catalogue(trees),catalogue(bushes,true)];
@@ -347,7 +348,7 @@ export function plantForest(scene,world,height,landmarks,collider) {
   function build(cell,detail) {
     const sources=cell.spots.map(s=>{
       const distance=Math.hypot(s.x-lastX,s.z-lastZ);
-      return source(s.model,Math.min(detail,distance<(cell.shrub?24:38)?2:distance<(cell.shrub?69:113)?1:0));
+      return source(s.model,world.stress?2:Math.min(detail,distance<(cell.shrub?24:38)?2:distance<(cell.shrub?69:113)?1:0));
     });
     let count=0,len=0;
     for (const g of sources){count+=g.attributes.position.count;len+=g.index.count;}
@@ -422,7 +423,7 @@ export function plantForest(scene,world,height,landmarks,collider) {
       pending=[];
       const wanted=new Set();
       for(const shrub of [false,true]){
-        const max=(shrub?185:540)*q;
+        const max=world.stress?(shrub?141:235):(shrub?185:540)*q;
         for(let i=Math.floor((x-max)/64);i<=Math.floor((x+max)/64);i++)
         for(let j=Math.floor((z-max)/64);j<=Math.floor((z+max)/64);j++){
           const dx=Math.max(0,Math.abs(x-(i+.5)*64)-32),dz=Math.max(0,Math.abs(z-(j+.5)*64)-32);
@@ -430,8 +431,8 @@ export function plantForest(scene,world,height,landmarks,collider) {
           if(d>max||i< -782||i>781||j< -782||j>781)continue;
           const id=i+','+j+','+shrub;wanted.add(id);
           if(!cells.has(id))cells.set(id,{i,j,shrub,detail:-1});
-          const cell=cells.get(id),desired=d<(shrub?11:19)*q?2:d<(shrub?39:78)*q?1:0;
-          if(cell.detail!==desired||desired>0&&Math.hypot((cell.cx??Infinity)-x,(cell.cz??Infinity)-z)>21)pending.push({cell,desired,d});
+          const cell=cells.get(id),desired=world.stress?2:d<(shrub?11:19)*q?2:d<(shrub?39:78)*q?1:0;
+          if(cell.detail!==desired||cell.stress!==!!world.stress||!world.stress&&desired>0&&Math.hypot((cell.cx??Infinity)-x,(cell.cz??Infinity)-z)>21)pending.push({cell,desired,d});
         }
       }
       for(const [id,cell] of cells)if(!wanted.has(id)){release(cell);cells.delete(id);}
@@ -440,7 +441,7 @@ export function plantForest(scene,world,height,landmarks,collider) {
     const start=performance.now();
     while(pending.length && (performance.now()-start<4||pending.at(-1).d<(initial?38:3))){
       const {cell,desired}=pending.pop();
-      cell.cx=x;cell.cz=z;
+      cell.cx=x;cell.cz=z;cell.stress=!!world.stress;
       if(!cell.spots)populate(cell);
       if(cell.spots.length)build(cell,desired);else cell.detail=desired;
     }

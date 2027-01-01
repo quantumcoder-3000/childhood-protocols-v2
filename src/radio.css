@@ -1,0 +1,156 @@
+#start-overlay #menu-radio {
+  margin-left:auto;
+  margin-right:12px;
+  padding:12px 17px;
+  background:#0910179c;
+  border:1px solid #ffffff4a;
+  gap:9px;
+  font-size:15px;
+}
+#start-overlay #menu-radio:hover { background:#000a }
+#quick .radio-switch.on-air,#start-overlay #menu-radio.on-air { color:#ffc192; border-color:#ff995a }
+.radio-switch.on-air:after {
+  content:'';
+  display:inline-block;
+  width:7px; height:7px;
+  background:#ff9146;
+  border-radius:100%;
+  margin-left:5px;
+  box-shadow:0 0 9px #ff7f41;
+}
+
+#radio {
+  --amber:#ff9b5d;
+  --rule:#e3ecd122;
+  width:min(385px,94vw);
+  max-width:96vw;
+  max-height:94dvh;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  border:1px solid #81887a;
+  padding:0;
+  color:#fff4db;
+  background:linear-gradient(153deg,#303f40,#172528 56%,#142024);
+  box-shadow:0 22px 75px #0008,inset 0 2px 0 #ffffff29;
+  border-radius:18px;
+  font:14px/1.35 var(--font-sans);
+  color-scheme:dark;
+}
+#radio::backdrop { background:#050e1078; backdrop-filter:blur(5px) }
+#radio [hidden] { display:none }
+#radio button {
+  color:inherit;
+  background:none;
+  border:0;
+  font:inherit;
+  padding:0;
+  cursor:pointer;
+  border-radius:7px;
+}
+#radio button:disabled { opacity:.4; cursor:default }
+#radio button:enabled:hover { background:#ffffff14 }
+#radio :focus-visible { outline:2px solid var(--amber); outline-offset:1px }
+#radio header,.station,.timeline,.transport,.volume,.collection,.keep,#tracks>div,#requests button {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+}
+#radio header { padding:13px 16px 11px 21px; gap:19px }
+#radio h2 { margin:0; font:italic 700 22px Georgia,serif; letter-spacing:-.6px }
+#radio .speaker {
+  flex:1;
+  height:23px;
+  background:radial-gradient(circle,#0c1617 1.5px,transparent 1.7px) 0 0 / 6px 6px;
+}
+#radio #radio-close { width:32px; height:32px; font:23px/1 Arial; color:#f6ead3cc }
+#radio .tuner {
+  margin:0 17px;
+  padding:13px 16px;
+  border-radius:8px;
+  border:1px solid #091210;
+  background:linear-gradient(112deg,#172926,#0c1a1b 65%);
+  box-shadow:inset 0 3px 8px #0009,0 1px #ffffff30;
+  font:12px var(--font-mono);
+  color:#bbcfbb;
+}
+#radio .station { letter-spacing:1.6px }
+#radio .station b { color:#ffc28c; font-size:14px }
+#radio #signal:before { content:'●'; margin-right:6px }
+#radio.on-air #signal { color:#ffa566; text-shadow:0 0 9px #f9744280 }
+#radio .dial {
+  position:relative;
+  height:14px;
+  margin:10px 0 15px;
+  border-top:1px solid #95bead69;
+  background:repeating-linear-gradient(90deg,#93b9a8aa 0 1px,transparent 1px 35px) left top / 100% 100% no-repeat,
+    repeating-linear-gradient(90deg,#93b9a875 0 1px,transparent 1px 7px) left top / 100% 50% no-repeat;
+}
+#radio .dial:after {
+  content:'';
+  position:absolute;
+  top:-3px; bottom:-2px;
+  left:52%;
+  width:2px;
+  background:#ff9146;
+  box-shadow:0 0 8px #ff924fab;
+}
+#radio .now-playing strong,#radio .now-playing span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#radio .now-playing strong { color:#ffedcb; font:600 23px/1.3 var(--font-sans); letter-spacing:-.4px }
+#radio .now-playing span { margin:3px 0 12px; font:14px var(--font-sans) }
+#radio input { accent-color:var(--amber); margin:0; cursor:pointer }
+#radio input[type=range] { flex:1; min-width:32px; height:20px }
+#radio .transport { margin:16px 21px 12px; gap:3px }
+#radio .transport button { display:grid; place-items:center; width:40px; height:40px; color:#cfdbd4 }
+#radio .transport svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+#radio .solid { fill:currentColor; stroke:none }
+#radio button[aria-pressed=true] { color:var(--amber); background:#ff985119 }
+#radio #listen {
+  width:52px; height:52px; border-radius:50%;
+  background:var(--amber); color:#182322;
+  box-shadow:inset 0 2px 1px #fff6,0 3px 0 #984926,0 5px 12px #0a131580;
+}
+#radio #listen:enabled:hover { background:#ffb078 }
+#radio #listen svg { width:26px; height:26px }
+#radio .volume { margin:0 23px 15px; font-size:13px; gap:15px }
+#radio-level { font:13px var(--font-mono); min-width:4ch; text-align:right }
+#radio .library { background:#0209072b; padding:12px 20px 17px; border-top:1px solid var(--rule) }
+#radio h3 { margin:0; font-size:12px; color:#c0cec4; text-transform:uppercase; letter-spacing:1.4px }
+#radio #add-music { padding:7px 10px; font-weight:600; color:var(--amber); border:1px solid #ff995a66 }
+#radio #requests button {
+  margin:6px 0 0; padding:7px 12px; width:100%;
+  text-align:left; font-weight:600; background:#ffffff09; border:1px solid var(--rule);
+}
+#radio #requests button:hover { background:#ffffff14 }
+#radio #requests button small { display:block; font-weight:400; color:#c0cec4; margin-top:2px }
+#radio #requests button strong { font-size:13px; color:var(--amber) }
+#radio #tracks { position:relative; max-height:132px; overflow:auto; scrollbar-width:thin; margin-top:8px }
+#radio #tracks:empty { display:none }
+#radio #tracks>div { border-bottom:1px solid var(--rule); gap:4px }
+#radio #tracks button { padding:9px; font-size:17px; line-height:22px }
+#radio #tracks button:first-child { flex:1; min-width:0; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:14px }
+#radio #tracks [aria-current=true] { color:var(--amber); background:#ff995a0d }
+#radio .keep { justify-content:flex-start; margin:16px 0 5px; font-size:13px; cursor:pointer }
+#radio .keep input { width:15px; height:15px }
+#music-info { font-size:12px; color:#b2c1bc }
+@media(max-height:620px) {
+  #radio .transport { margin-block:9px }
+  #radio .dial { display:none }
+  #radio .station { margin-bottom:6px }
+  #radio #tracks { max-height:80px }
+}
+@media(max-width:550px) {
+  #quick { max-width:96vw }
+  #quick button { padding-inline:6px }
+}
+
+#radio #requests button:before { content:attr(data-slot); font:13px var(--font-mono); color:#82aaa1 }
+#radio #requests span { flex:1 }
+#radio #requests small { margin-top:0 }
+@media(max-height:690px) and (min-width:740px) {
+  #radio[open] { width:min(714px,94vw); display:grid; grid-template-columns:repeat(2,1fr); grid-template-rows:auto 1fr auto auto }
+  #radio header { grid-column:1 / 3 }
+  #radio .library { grid-column:2; grid-row:2 / 5; padding-top:0; border:0; background:none }
+  #radio .tuner { align-self:center }
+}

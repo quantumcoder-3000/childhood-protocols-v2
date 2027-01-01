@@ -1,10 +1,10 @@
 {
   "name": "childhood-protocols-playable",
-  "version": "2.4.0",
+  "version": "2.6.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/mobility.mjs && node tests/expansion.mjs && node tests/world.mjs && node tests/sites.mjs && node tests/regions.mjs --all",
+    "test": "node tests/radio.mjs && node tests/ultra.mjs && node tests/mobility.mjs && node tests/expansion.mjs && node tests/world.mjs && node tests/sites.mjs && node tests/regions.mjs --all",
     "dev": "vite --port 4173 --host 127.0.0.1",
     "prebuild": "npm test",
     "build": "vite build",

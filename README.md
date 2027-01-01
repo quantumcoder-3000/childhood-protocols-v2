@@ -4,11 +4,29 @@ A browser adventure set in a Himalayan valley from 1984 to 1987. The 22 chapters
 
 Based on the [public v1 browser project](https://github.com/quantumcoder-3000/childhood-protocols-1.0-game-2026/tree/609b79dc37425a191b33f86aa48a29210db8da1b/WebPlayable). The original Unreal C++ project remains in v1. This edition uses Three.js and Cannon ES. It retains the v1 textures and Poly Haven HDR environment. The title painting belongs to the menu. Gameplay renders the terrain, forest, people and railway in 3D.
 
-[Play v2.4 on Render](https://childhood-protocols-ii.onrender.com/) · [Rendering and gameplay setup](TECHNICAL.md) · [Asset sources](ASSETS.md)
+[Play v2.6 on Render](https://childhood-protocols-ii.onrender.com/) · [Rendering and gameplay setup](TECHNICAL.md) · [Asset sources](ASSETS.md)
 
 ## Play
 
 Use a desktop browser with WebGL 2 and hardware acceleration. No engine installation is needed. Performance is the starting preset on new devices. Options also offers Balanced and Cinematic, weather type and intensity, sound volume, screen-space ray reflections and camera blur.
+
+## Meltdown stress test in 2.6
+
+Enter the world and press **F9**, or use **Esc → Start Meltdown**. Press **F9** again to restore your previous graphics and weather. Reloading also starts in normal mode. This diagnostic forces a storm and is intentionally expensive. The readout shows frame submissions per second, total draw calls and triangles across all passes, internal resolution, MSAA, shadow resolution and the adapter WebGL reports. The browser and operating system select the GPU.
+
+- The WebGL 2 path renders at twice the device pixel ratio, up to 8.46 megapixels and the device's texture and renderbuffer limits. Software renderers are capped at 600,000 pixels. Color targets request half-float HDR and up to 4× MSAA where supported. The single directional shadow covers a 370 m square and uses up to 8192² PCF soft shadows.
+- A shared 2048² procedural detail map adds surface relief, normals and roughness to opaque standard and physical materials. The post shader traces up to 72 current-frame screen-space reflection steps plus five refinement steps. Offscreen scenery cannot appear in these reflections. The sky integrates 48 atmosphere samples and 40 cloud samples. The post pass combines 36 fog samples, screen-space light shafts, bloom, focus blur, lens dirt, chromatic split, grain and ACES.
+- 28,000 rain instances read a top-down depth map for surface impacts. Shorelines use a separate scene capture, four Gerstner waves, denser water geometry and procedural foam. The local 24 × 12 × 24 irradiance grid uses three diffuse propagation passes per frame. This is an approximation of indirect lighting.
+- Loaded geometry bypasses frustum culling. Grass runs at full clump density across six cells each way, trees use full detail in a streamed 235 m radius and rice plots use up to 43,264 stalks each. World streaming and gameplay visibility rules still apply. Wind is vertex animation. Character cloth panels, pack straps and rooftop flags use seven constraint iterations per frame.
+- Ground marks use a 2048² projection with a per-session journal. Footprints, wheel marks and wet patches reappear on returning to an area in stress mode. Reloading clears the journal.
+
+## Valley Radio in 2.6
+
+[Open the radio](https://childhood-protocols-ii.onrender.com/?radio=1) from the title screen or press **I** in the valley. Tuning pauses gameplay. **I**, **Esc** or the close button returns to play with the audio still running.
+
+- Choose a local file beside **Aj Sonibar** by Rupa Biswas, **Back in Black** by AC/DC or **Loser** (any version). Only song titles and artist labels are bundled. **Add songs** also recognizes matching filenames.
+- Choose **Add songs** for a local playlist. The first file starts playback and the queue cycles in order. Use shuffle, repeat one, previous, next, seek or pause. Volume is independent of game sound effects.
+- The browser reads selected files through local object URLs. No songs are uploaded. **Remember songs in this browser** saves private copies in this site's IndexedDB on this browser profile. Uncheck to delete saved copies. The selection still plays until the page reloads. Shared profiles share this storage. Remembered music starts paused.
 
 ## Bicycles, village life and industrial transport in 2.4
 
